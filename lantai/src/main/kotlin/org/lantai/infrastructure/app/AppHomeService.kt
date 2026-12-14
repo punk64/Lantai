@@ -8,6 +8,7 @@ import org.lantai.domain.model.SearchCondition
 import org.lantai.domain.model.SearchContext
 import org.lantai.domain.model.SearchOperator
 import org.lantai.domain.model.SeriesSearch
+import org.lantai.domain.persistence.HomeHiddenRepository
 import org.lantai.domain.persistence.LibraryRepository
 import org.lantai.interfaces.api.persistence.BookDtoRepository
 import org.lantai.interfaces.api.persistence.SeriesDtoRepository
@@ -26,6 +27,7 @@ class AppHomeService(
   private val bookDtoRepository: BookDtoRepository,
   private val seriesDtoRepository: SeriesDtoRepository,
   private val libraryRepository: LibraryRepository,
+  private val homeHiddenRepository: HomeHiddenRepository,
   private val appProperties: AppProperties,
 ) {
   fun limits() =
@@ -41,6 +43,7 @@ class AppHomeService(
   ): AppHomeResult {
     val size = limit.coerceIn(1, appProperties.maxHomeLimit)
     val context = SearchContext(user)
+    val hiddenIds = homeHiddenRepository.findBookIdsByUserId(user.id)
 
     val readerStatus =
       SearchCondition.AnyOfBook(
@@ -55,6 +58,7 @@ class AppHomeService(
               SearchCondition.ReadStatus(SearchOperator.Is(ReadStatus.IN_PROGRESS)),
               readerStatus,
             ),
+          excludedBookIds = hiddenIds,
         ),
         context,
         newest(size, "readProgress.readDate"),
@@ -88,6 +92,7 @@ class AppHomeService(
               ),
               readerStatus,
             ),
+          excludedBookIds = hiddenIds,
         ),
         context,
         newest(size, "readProgress.readDate"),
@@ -123,6 +128,7 @@ class AppHomeService(
         recentRead = recentRead.content.map { it.toCard(it.readProgress?.readDate?.toCurrentTimeZone()) },
         newSeries = newSeries.content.map { it.toSeriesCard(it.created) },
         updatedSeries = updatedSeries.content.map { it.toSeriesCard(it.lastModified) },
+        hiddenBookIds = hiddenIds,
       )
 
     return AppHomeResult(fingerprint(body), body)
@@ -146,6 +152,7 @@ class AppHomeService(
     body.recentRead.forEach { payload.append(it.id).append(it.at) }
     body.newSeries.forEach { payload.append(it.id).append(it.at) }
     body.updatedSeries.forEach { payload.append(it.id).append(it.at) }
+    body.hiddenBookIds.sorted().forEach { payload.append(it) }
     return DigestUtils.md5DigestAsHex(payload.toString().toByteArray(Charsets.UTF_8))
   }
 

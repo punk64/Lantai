@@ -21,6 +21,7 @@ import org.lantai.domain.model.ProxyExtension
 import org.lantai.domain.model.R2Progression
 import org.lantai.domain.model.toR2Progression
 import org.lantai.domain.persistence.BookRepository
+import org.lantai.domain.persistence.HomeHiddenRepository
 import org.lantai.domain.persistence.MediaRepository
 import org.lantai.domain.persistence.ReadProgressRepository
 import org.lantai.domain.persistence.SeriesMetadataRepository
@@ -83,6 +84,7 @@ class CommonBookController(
   private val txtExtractor: TxtExtractor,
   private val onlineReadService: OnlineReadService,
   private val incognitoRequestGuard: IncognitoRequestGuard,
+  private val homeHiddenRepository: HomeHiddenRepository,
 ) {
   fun getWebPubManifestInternal(
     principal: LantaiPrincipal,
@@ -517,13 +519,16 @@ class CommonBookController(
     @PathVariable bookId: String,
     @RequestBody progression: R2Progression,
   ) {
-    if (incognitoRequestGuard.isOn()) return
-
     bookRepository.findByIdOrNull(bookId)?.let { book ->
       contentRestrictionChecker.checkContentRestrictionBook(principal.user, book)
 
       try {
         bookLifecycle.markProgression(book, principal.user, progression)
+        if (incognitoRequestGuard.isOn()) {
+          homeHiddenRepository.hide(bookId, principal.user.id)
+        } else {
+          homeHiddenRepository.reveal(bookId, principal.user.id)
+        }
       } catch (e: IllegalStateException) {
         throw ResponseStatusException(HttpStatus.CONFLICT, e.message)
       } catch (e: IllegalArgumentException) {

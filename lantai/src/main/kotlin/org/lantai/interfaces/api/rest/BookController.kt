@@ -29,6 +29,7 @@ import org.lantai.domain.model.SearchOperator
 import org.lantai.domain.model.ThumbnailBook
 import org.lantai.domain.persistence.BookMetadataRepository
 import org.lantai.domain.persistence.BookRepository
+import org.lantai.domain.persistence.HomeHiddenRepository
 import org.lantai.domain.persistence.LibraryRepository
 import org.lantai.domain.persistence.MediaRepository
 import org.lantai.domain.persistence.ReadListRepository
@@ -45,6 +46,7 @@ import org.lantai.infrastructure.openapi.OpenApiConfiguration
 import org.lantai.infrastructure.openapi.PageableAsQueryParam
 import org.lantai.infrastructure.openapi.PageableWithoutSortAsQueryParam
 import org.lantai.infrastructure.plugin.PluginContentTransform
+import org.lantai.infrastructure.read.IncognitoRequestGuard
 import org.lantai.infrastructure.plugin.PluginSearchExtender
 import org.lantai.infrastructure.security.LantaiPrincipal
 import org.lantai.infrastructure.web.getMediaTypeOrDefault
@@ -130,6 +132,8 @@ class BookController(
   private val lantaiSettingsProvider: LantaiSettingsProvider,
   private val pluginTransform: PluginContentTransform,
   private val pluginSearch: PluginSearchExtender,
+  private val incognitoRequestGuard: IncognitoRequestGuard,
+  private val homeHiddenRepository: HomeHiddenRepository,
 ) {
   @PageableAsQueryParam
   @GetMapping("api/v1/books")
@@ -812,6 +816,11 @@ class BookController(
           bookLifecycle.markReadProgressCompleted(book.id, principal.user)
         else
           bookLifecycle.markReadProgress(book, principal.user, readProgress.page!!)
+        if (incognitoRequestGuard.isOn()) {
+          homeHiddenRepository.hide(book.id, principal.user.id)
+        } else {
+          homeHiddenRepository.reveal(book.id, principal.user.id)
+        }
       } catch (e: IllegalArgumentException) {
         throw ResponseStatusException(HttpStatus.BAD_REQUEST, e.message)
       }

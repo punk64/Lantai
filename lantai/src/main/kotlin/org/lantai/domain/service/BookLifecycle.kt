@@ -27,6 +27,7 @@ import org.lantai.domain.persistence.BookMetadataRepository
 import org.lantai.domain.persistence.BookProjectionRepository
 import org.lantai.domain.persistence.BookRepository
 import org.lantai.domain.persistence.HistoricalEventRepository
+import org.lantai.domain.persistence.HomeHiddenRepository
 import org.lantai.domain.persistence.LibraryRepository
 import org.lantai.domain.persistence.MediaRepository
 import org.lantai.domain.persistence.ReadListRepository
@@ -75,6 +76,7 @@ class BookLifecycle(
   private val hasherKoreader: KoreaderHasher,
   private val historicalEventRepository: HistoricalEventRepository,
   private val bookAnnotationRepository: BookAnnotationRepository,
+  private val homeHiddenRepository: HomeHiddenRepository,
   private val lantaiSettingsProvider: LantaiSettingsProvider,
   @Qualifier("pdfImageType")
   private val pdfImageType: ImageType,
@@ -378,6 +380,7 @@ class BookLifecycle(
 
     transactionTemplate.executeWithoutResult {
       readProgressRepository.deleteByBookId(book.id)
+      homeHiddenRepository.deleteByBookId(book.id)
       readListRepository.removeBookFromAll(book.id)
 
       mediaRepository.delete(book.id)
@@ -420,6 +423,7 @@ class BookLifecycle(
 
     transactionTemplate.executeWithoutResult {
       readProgressRepository.deleteByBookIds(bookIds)
+      homeHiddenRepository.deleteByBookIds(bookIds)
       readListRepository.removeBooksFromAll(bookIds)
       wantToReadRepository.deleteByBookIds(bookIds)
 
@@ -479,6 +483,7 @@ class BookLifecycle(
   ) {
     readProgressRepository.findByBookIdAndUserIdOrNull(book.id, user.id)?.let { progress ->
       readProgressRepository.delete(book.id, user.id)
+      homeHiddenRepository.reveal(book.id, user.id)
       eventPublisher.publishEvent(DomainEvent.ReadProgressDeleted(progress))
     }
   }

@@ -11,7 +11,6 @@ import org.lantai.domain.service.ReadingStats
 import org.lantai.domain.service.ReadingStatsArchiver
 import org.lantai.domain.service.ReadingStatsRecorder
 import org.lantai.domain.service.ReadingSyncResult
-import org.lantai.infrastructure.read.IncognitoRequestGuard
 import org.lantai.infrastructure.security.LantaiPrincipal
 import org.springframework.format.annotation.DateTimeFormat
 import org.springframework.http.HttpStatus
@@ -36,7 +35,6 @@ import java.time.ZonedDateTime
 class LantaiReadingController(
   private val readingStatsRecorder: ReadingStatsRecorder,
   private val readingStatsArchiver: ReadingStatsArchiver,
-  private val incognitoRequestGuard: IncognitoRequestGuard,
   private val bookRepository: BookRepository,
 ) {
   @PostMapping("heartbeat")
@@ -46,7 +44,6 @@ class LantaiReadingController(
     @AuthenticationPrincipal principal: LantaiPrincipal,
     @RequestBody dto: ReadingHeartbeatDto,
   ): ReadingSessionSnapshot? {
-    if (incognitoRequestGuard.isOn()) return null
     requireBook(dto.bookId)
 
     return readingStatsRecorder.heartbeat(
@@ -66,7 +63,6 @@ class LantaiReadingController(
     @AuthenticationPrincipal principal: LantaiPrincipal,
     @RequestBody dto: ReadingStopDto,
   ): ReadingSessionSnapshot? {
-    if (incognitoRequestGuard.isOn()) return null
     requireBook(dto.bookId)
     return readingStatsRecorder.stop(
       userId = principal.user.id,

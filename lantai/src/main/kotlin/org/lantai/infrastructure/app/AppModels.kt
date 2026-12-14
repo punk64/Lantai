@@ -16,6 +16,7 @@ data class AppHomeDto(
   val recentRead: List<AppBookCard>,
   val newSeries: List<AppSeriesCard>,
   val updatedSeries: List<AppSeriesCard>,
+  val hiddenBookIds: Set<String> = emptySet(),
 )
 
 data class AppHomeCounts(

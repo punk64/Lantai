@@ -1248,6 +1248,7 @@ function appShelf(title, hint, cards, kind, key, empty) {
 }
 
 const pagedIds = p => unwrapPage(p).map(x => x.id);
+const homeHidden = () => new Set(((homeApp && homeApp.data && homeApp.data.hiddenBookIds) || []));
 
 function loadHomeFeed() {
   if (homeFeed.busy || !window.LantaiRuntime) return;
@@ -1267,7 +1268,7 @@ function loadHomeFeed() {
       if (out[0]) homeFeed.ondeck = pagedIds(out[0]);
       if (out[1]) homeFeed.added = pagedIds(out[1]);
       if (out[2]) homeFeed.published = pagedIds(out[2]);
-      if (out[3]) homeFeed.recentRead = pagedIds(out[3]);
+      if (out[3]) homeFeed.recentRead = pagedIds(out[3]).filter(id => !homeHidden().has(id));
       if (out[4]) homeFeed.newSeries = pagedIds(out[4]);
       if (out[5]) homeFeed.updSeries = pagedIds(out[5]);
     }
@@ -1440,11 +1441,12 @@ function homeSectionsHtml() {
     return order.map(k => (map[k] ? map[k]() : '')).join('');
   }
   const F = homeFeed;
+  const H = homeHidden();
   const order = homeOrder || HOME_SECTIONS.map(x => x[0]);
   const pubSorted = (F.published || []).map(book).filter(b => b && b.pub).sort((a, b) => b.pub.localeCompare(a.pub));
   const pubRecent = pubSorted.filter(b => b.pub >= isoAgo(30));
   const pubIds = (pubRecent.length ? pubRecent : pubSorted).slice(0, 12).map(b => b.id);
-  const readIds = (F.recentRead || []).map(book).filter(Boolean)
+  const readIds = (F.recentRead || []).map(book).filter(b => b && !H.has(b.id))
     .sort((a, b) => ((prog(b.id) || {}).at || 0) - ((prog(a.id) || {}).at || 0)).slice(0, 12).map(b => b.id);
   const map = {
     ondeck: () => homeBookShelf(L.t('sec.ondeck.title'), L.t('sec.ondeck.hint'), F.ondeck, 'ondeck', L.t('sec.ondeck.empty')),
@@ -1465,7 +1467,7 @@ Routes.home = (v) => {
   loadHomeWant();
   loadHomeOrder();
   const A = homeApp.data, CT = A ? A.counts : null;
-  const reading = BOOKS.filter(b => prog(b.id) && !prog(b.id).completed).sort((a, b) => prog(b.id).at - prog(a.id).at).slice(0, 6);
+  const reading = BOOKS.filter(b => prog(b.id) && !prog(b.id).completed && !H.has(b.id)).sort((a, b) => prog(b.id).at - prog(a.id).at).slice(0, 6);
   const fedReading = A && A.continueReading && A.continueReading.length ? A.continueReading.slice(0, 6) : null;
   const today = SESSIONS.filter(s => s.start > Date.now() - dayMs).reduce((a, s) => a + s.dur, 0) + S.sessionExtra;
   const week = SESSIONS.filter(s => s.start > Date.now() - 7 * dayMs).reduce((a, s) => a + s.dur, 0) + S.sessionExtra;

@@ -1637,7 +1637,6 @@
     var tp = totalProgress();
     if (PRE.imm) {
       try { sessionStorage.setItem(immKey(), JSON.stringify({ ch: EB.ch, p: p })); } catch (e) { }
-      return;
     }
     if (typeof PROGRESS !== 'undefined') {
       PROGRESS[EB.bookId] = {
@@ -1662,7 +1661,7 @@
   function startBeat() {
     clearInterval(EB.hbTimer);
     EB.hbTimer = setInterval(function () {
-      if (!EB.open || PRE.imm || !EB.session) return;
+      if (!EB.open || !EB.session) return;
       EB.beats++;
       EB.session.dur += 30000;
       EB.session.pages = Math.max(EB.session.pages, EB.seen);
@@ -1969,7 +1968,7 @@
       '<div class="eb-group">' + L.t('阅读') + '</div>' +
       '<div class="eb-row"><label>' + L.t('屏幕常亮') + '</label><div class="grow"><button class="eb-sw' + (PRE.wake ? ' on' : '') + '" data-sw="wake"></button></div></div>' +
       '<div class="eb-row"><label>' + L.t('隐身阅读') + '</label><div class="grow"><button class="eb-sw' + (PRE.imm ? ' on' : '') + '" data-sw="imm"></button></div></div>' +
-      '<div class="eb-note">' + L.t('隐身阅读不写入进度、不上报时长，本次阅读不会出现在统计里。') + '</div>' +
+      '<div class="eb-note">' + L.t('隐身阅读会照常记录进度和阅读时长，只是这本书不会出现在首页的继续阅读和最近阅读中。') + '</div>' +
       '<div class="eb-group">' + L.t('帮助') + '</div>' +
       '<div class="eb-row"><label>' + L.t('操作指引') + '</label><div class="grow">' +
       '<button class="eb-chip" data-guide type="button">' + L.t('重看操作指引') + '</button></div></div>' +
@@ -2044,7 +2043,8 @@
             else sessionStorage.removeItem(immKey());
           } catch (e) { }
           paintTop();
-          toast(PRE.imm ? L.t('隐身阅读已开启，本次不记录进度') : L.t('已恢复记录进度'));
+          sendProgress();
+          toast(PRE.imm ? L.t('隐身阅读已开启，进度和时长照常记录，本书不在首页显示') : L.t('已恢复，本书将显示在首页'));
         }
       };
     });
@@ -3031,7 +3031,7 @@
       id: (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'eb_' + bookId + '_' + Date.now(),
       book: bookId, dur: 0, pages: EB.ch, dev: 'webui', devName: L.t('网页端'), start: Date.now(), end: Date.now(), offline: false
     };
-    if (typeof pushSession === 'function' && !PRE.imm) pushSession(EB.session);
+    if (typeof pushSession === 'function') pushSession(EB.session);
     startBeat();
     if (PRE.wake) wakeOn();
     var want = '#/read/' + bookId;
@@ -3122,8 +3122,8 @@
     if (settle !== false) {
       if (PRE.imm) {
         try { sessionStorage.setItem(immKey(), JSON.stringify({ ch: EB.ch, p: chapterProgress() })); } catch (e) { }
-        if (EB.session) toast(L.t('隐身阅读 · 本次不留记录'));
-      } else if (EB.session) {
+      }
+      if (EB.session) {
         EB.session.end = Date.now();
         if (typeof pushSession === 'function') pushSession(EB.session);
         sendProgress();

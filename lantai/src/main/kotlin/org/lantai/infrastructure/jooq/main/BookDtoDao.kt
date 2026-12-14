@@ -123,8 +123,9 @@ class BookDtoDao(
     val helper = BookSearchHelper(context)
     val (conditions, joins) = helper.toCondition(search.condition)
     val extra = if (search.collapseOnlineSeries) helper.collapseOnlineSeriesCondition() else null
+    val excluded = if (search.excludedBookIds.isEmpty()) conditions else conditions.and(b.ID.notIn(search.excludedBookIds))
     return findAll(
-      extra?.let { conditions.and(it.first) } ?: conditions,
+      extra?.let { excluded.and(it.first) } ?: excluded,
       context.userId,
       pageable,
       search.fullTextSearch,

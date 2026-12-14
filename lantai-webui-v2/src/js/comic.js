@@ -245,13 +245,9 @@
     if (r) { r.classList.remove('on'); r.remove(); }
     if (CS.session && settle !== false) {
       CS.session.end = Date.now();
-      if (PRE.imm) {
-        toast(T('rd.toast.imm'), 'ok');
-      } else {
-        pushSession(CS.session);
-        req('api/lantai/v1/reading/stop', { method: 'POST', body: { bookId: id, deviceId: 'webui' } }).catch(function () { });
-        toast(T('rd.toast.closed', { dur: dur(CS.session.dur), page: CS.page }), 'ok');
-      }
+      pushSession(CS.session);
+      req('api/lantai/v1/reading/stop', { method: 'POST', body: { bookId: id, deviceId: 'webui' } }).catch(function () { });
+      toast(T('rd.toast.closed', { dur: dur(CS.session.dur), page: CS.page }), 'ok');
     }
     CS.session = null;
     if (CS.immOnce) { PRE.imm = false; CS.immOnce = false; }
@@ -1127,6 +1123,7 @@
           else sessionStorage.removeItem(immKey());
         } catch (e) { }
         paintTop(); paintSettings(P);
+        sendProgress();
         toast(PRE.imm ? T('rd.toast.immOn') : T('rd.toast.immResume'));
       };
     });
@@ -1681,13 +1678,11 @@
       CS.beats++;
       CS.session.dur += 30000;
       CS.session.pages = Math.max(CS.session.pages, CS.seen);
-      if (!PRE.imm) {
-        pushSession(CS.session);
-        req('api/lantai/v1/reading/heartbeat', {
-          method: 'POST',
-          body: { bookId: CS.bookId, page: CS.page, deviceId: 'webui', deviceName: L.t('网页端'), client: 'lantai-webui' }
-        }).catch(function () { });
-      }
+      pushSession(CS.session);
+      req('api/lantai/v1/reading/heartbeat', {
+        method: 'POST',
+        body: { bookId: CS.bookId, page: CS.page, deviceId: 'webui', deviceName: L.t('网页端'), client: 'lantai-webui' }
+      }).catch(function () { });
     }, 30000);
   }
 
@@ -1701,7 +1696,6 @@
     var total = CS.total || 1, p = CS.page;
     if (PRE.imm) {
       try { sessionStorage.setItem(immKey(), String(p)); } catch (e) { }
-      return;
     }
     if (typeof PROGRESS !== 'undefined') {
       PROGRESS[CS.bookId] = { page: p, pages: total, completed: p >= total, device: 'webui', at: Date.now(), locator: { href: '#page=' + p, position: p, totalProgression: p / total } };

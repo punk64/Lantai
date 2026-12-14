@@ -383,9 +383,10 @@
     busy = 'verify';
     setProg('hero', 'verify', -1);
     repaint();
+    startRemotePoll();
     LantaiRuntime.request('api/lantai/v1/system/upgrade/verify', { method: 'POST' })
-      .then(d => { busy = ''; clearProg(); toast(L.t('up.ready') + ' · v' + d.version, 'ok'); load(false); })
-      .catch(e => { busy = ''; clearProg(); repaint(); toast(onlineErrText(e), 'err', 8000); });
+      .then(d => { stopRemotePoll(); busy = ''; clearProg(); toast(L.t('up.ready') + ' · v' + d.version, 'ok'); load(false); })
+      .catch(e => { stopRemotePoll(); busy = ''; clearProg(); repaint(); toast(onlineErrText(e), 'err', 8000); });
   }
 
   function confirmAction(title, body, onOk) {

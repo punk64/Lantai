@@ -57,7 +57,13 @@ class RemoteUpgradeService(
       .followRedirects(HttpClient.Redirect.NEVER)
       .build()
 
-  fun progress(): RemoteProgress = progressRef.get()
+  fun progress(): RemoteProgress {
+    val current = progressRef.get()
+    if (current.idle || current.phase != "verify") return current
+    val inner = upgradeService.progress()
+    if (inner.idle || inner.phase.isBlank()) return current
+    return RemoteProgress(idle = false, phase = inner.phase, pct = inner.pct, label = inner.label)
+  }
 
   fun info(refresh: Boolean): RemoteInfo {
     val current = upgradeService.currentVersion
@@ -322,7 +328,6 @@ class RemoteUpgradeService(
       read += n
       if (read > limit) throw IllegalStateException("升级包超过大小上限 ${limit / 1024 / 1024} MB")
       output.write(buf, 0, n)
-      read += n
       if (read - mark >= 2L * 1024 * 1024) {
         mark = read
         val pct = if (total > 0) (read * 100 / total).toInt().coerceIn(0, 99) else -1

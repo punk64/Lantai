@@ -1,9 +1,11 @@
 package org.lantai.infrastructure.jooq
 
 import com.github.f4b6a3.tsid.TsidCreator
+import org.jooq.ConnectionProvider
 import org.jooq.DSLContext
 import org.jooq.impl.DSL
 import java.io.Closeable
+import java.sql.Connection
 
 /**
  * Temporary table with a single STRING column.
@@ -12,16 +14,22 @@ import java.io.Closeable
  *
  * The table name is automatically generated, and the table is dropped when the object is closed.
  */
-class TempTable private constructor(
-  private val dslContext: DSLContext,
-  val name: String,
-) : Closeable {
-  constructor(dslContext: DSLContext) : this(dslContext, generateName())
+class TempTable(dslContext: DSLContext) : Closeable {
+  val name: String = generateName()
+  private val provider: ConnectionProvider = dslContext.configuration().connectionProvider()
+  private val ownsConnection: Boolean = provider !is FixedConnectionProvider
+  private val connection: Connection =
+    if (provider is FixedConnectionProvider) {
+      provider.connection
+    } else {
+      provider.acquire() ?: error("Could not acquire connection for temporary table")
+    }
+  val dsl: DSLContext = DSL.using(dslContext.configuration().derive(FixedConnectionProvider(connection)))
 
   private var created = false
 
   fun create() {
-    dslContext.execute("CREATE TEMPORARY TABLE $name (STRING varchar NOT NULL PRIMARY KEY );")
+    dsl.execute("CREATE TEMPORARY TABLE $name (STRING varchar NOT NULL PRIMARY KEY );")
     created = true
   }
 
@@ -32,9 +40,9 @@ class TempTable private constructor(
     if (!created) create()
     if (collection.isNotEmpty()) {
       collection.chunked(batchSize).forEach { chunk ->
-        dslContext
+        dsl
           .batch(
-            dslContext
+            dsl
               .insertInto(DSL.table(DSL.name(name)), DSL.field(DSL.name("STRING"), String::class.java))
               .values(null as String?)
               .onConflictDoNothing(),
@@ -47,10 +55,20 @@ class TempTable private constructor(
     }
   }
 
-  fun selectTempStrings() = dslContext.select(DSL.field(DSL.name("STRING"), String::class.java)).from(DSL.table(DSL.name(name)))
+  fun selectTempStrings() = dsl.select(DSL.field(DSL.name("STRING"), String::class.java)).from(DSL.table(DSL.name(name)))
 
   override fun close() {
-    if (created) dslContext.dropTableIfExists(name).execute()
+    try {
+      if (created) dsl.dropTableIfExists(name).execute()
+    } finally {
+      if (ownsConnection) provider.release(connection)
+    }
+  }
+
+  private class FixedConnectionProvider(val connection: Connection) : ConnectionProvider {
+    override fun acquire(): Connection = connection
+
+    override fun release(connection: Connection) {}
   }
 
   companion object {

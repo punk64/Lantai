@@ -283,13 +283,14 @@ class SeriesMetadataDao(
 
   @Transactional
   override fun delete(seriesIds: Collection<String>) {
-    dslRW.withTempTable(batchSize, seriesIds).use {
-      dslRW.deleteFrom(g).where(g.SERIES_ID.`in`(it.selectTempStrings())).execute()
-      dslRW.deleteFrom(st).where(st.SERIES_ID.`in`(it.selectTempStrings())).execute()
-      dslRW.deleteFrom(sl).where(sl.SERIES_ID.`in`(it.selectTempStrings())).execute()
-      dslRW.deleteFrom(slk).where(slk.SERIES_ID.`in`(it.selectTempStrings())).execute()
-      dslRW.deleteFrom(sat).where(sat.SERIES_ID.`in`(it.selectTempStrings())).execute()
-      dslRW.deleteFrom(d).where(d.SERIES_ID.`in`(it.selectTempStrings())).execute()
+    dslRW.withTempTable(batchSize, seriesIds).use { tempTable ->
+      val dsl = tempTable.dsl
+      dsl.deleteFrom(g).where(g.SERIES_ID.`in`(tempTable.selectTempStrings())).execute()
+      dsl.deleteFrom(st).where(st.SERIES_ID.`in`(tempTable.selectTempStrings())).execute()
+      dsl.deleteFrom(sl).where(sl.SERIES_ID.`in`(tempTable.selectTempStrings())).execute()
+      dsl.deleteFrom(slk).where(slk.SERIES_ID.`in`(tempTable.selectTempStrings())).execute()
+      dsl.deleteFrom(sat).where(sat.SERIES_ID.`in`(tempTable.selectTempStrings())).execute()
+      dsl.deleteFrom(d).where(d.SERIES_ID.`in`(tempTable.selectTempStrings())).execute()
     }
   }
 

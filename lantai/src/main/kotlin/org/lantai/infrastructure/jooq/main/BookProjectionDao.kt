@@ -39,7 +39,7 @@ class BookProjectionDao(
   @Transactional
   override fun delete(bookIds: Collection<String>) {
     dslRW.withTempTable(batchSize, bookIds).use { tempTable ->
-      dslRW.deleteFrom(p).where(p.BOOK_ID.`in`(tempTable.selectTempStrings())).execute()
+      tempTable.dsl.deleteFrom(p).where(p.BOOK_ID.`in`(tempTable.selectTempStrings())).execute()
     }
   }
 }

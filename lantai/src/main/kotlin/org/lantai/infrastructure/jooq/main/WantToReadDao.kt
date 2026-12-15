@@ -66,7 +66,7 @@ class WantToReadDao(
   ): List<String> {
     if (bookIds.isEmpty()) return emptyList()
     return dslRO.withTempTable(batchSize, bookIds).use { tempTable ->
-      dslRO
+      tempTable.dsl
         .select(w.BOOK_ID)
         .from(w)
         .where(w.USER_ID.eq(userId).and(w.BOOK_ID.`in`(tempTable.selectTempStrings())))
@@ -111,7 +111,7 @@ class WantToReadDao(
   override fun deleteByBookIds(bookIds: Collection<String>) {
     if (bookIds.isEmpty()) return
     dslRW.withTempTable(batchSize, bookIds).use { tempTable ->
-      dslRW.deleteFrom(w).where(w.BOOK_ID.`in`(tempTable.selectTempStrings())).execute()
+      tempTable.dsl.deleteFrom(w).where(w.BOOK_ID.`in`(tempTable.selectTempStrings())).execute()
     }
   }
 

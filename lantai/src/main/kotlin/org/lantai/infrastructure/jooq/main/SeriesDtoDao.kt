@@ -325,52 +325,53 @@ class SeriesDtoDao(
     lateinit var aggregatedTags: Map<String, List<String>>
 
     dsl.withTempTable(batchSize, seriesIds).use { tempTable ->
+      val t = tempTable.dsl
       genres =
-        dsl
+        t
           .selectFrom(g)
           .where(g.SERIES_ID.`in`(tempTable.selectTempStrings()))
           .groupBy({ it.seriesId }, { it.genre })
 
       tags =
-        dsl
+        t
           .selectFrom(st)
           .where(st.SERIES_ID.`in`(tempTable.selectTempStrings()))
           .groupBy({ it.seriesId }, { it.tag })
 
       sharingLabels =
-        dsl
+        t
           .selectFrom(sl)
           .where(sl.SERIES_ID.`in`(tempTable.selectTempStrings()))
           .groupBy({ it.seriesId }, { it.label })
 
       links =
-        dsl
+        t
           .selectFrom(slk)
           .where(slk.SERIES_ID.`in`(tempTable.selectTempStrings()))
           .groupBy({ it.seriesId }, { WebLinkDto(it.label, it.url) })
 
       alternateTitles =
-        dsl
+        t
           .selectFrom(sat)
           .where(sat.SERIES_ID.`in`(tempTable.selectTempStrings()))
           .groupBy({ it.seriesId }, { AlternateTitleDto(it.label, it.title) })
 
       aggregatedAuthors =
-        dsl
+        t
           .selectFrom(bmaa)
           .where(bmaa.SERIES_ID.`in`(tempTable.selectTempStrings()))
           .filter { it.name != null }
           .groupBy({ it.seriesId }, { AuthorDto(it.name, it.role) })
 
       aggregatedNotableEntities =
-        dsl
+        t
           .selectFrom(bmane)
           .where(bmane.SERIES_ID.`in`(tempTable.selectTempStrings()))
           .filter { it.name != null }
           .groupBy({ it.seriesId }, { NotableEntityDto(it.kind, it.name) })
 
       aggregatedTags =
-        dsl
+        t
           .selectFrom(bmat)
           .where(bmat.SERIES_ID.`in`(tempTable.selectTempStrings()))
           .groupBy({ it.seriesId }, { it.tag })

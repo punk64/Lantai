@@ -159,6 +159,7 @@ class BookDtoDao(
 
     // don't use the DSLContext.withTempTable form to control optional creation
     TempTable(dslRO).use { tempTable ->
+      val dsl = tempTable.dsl
 
       val searchCondition =
         when {
@@ -175,20 +176,20 @@ class BookDtoDao(
         if (pageable.isEmpty())
           emptyList()
         else
-          dslRO
+          dsl
             .selectBase(userId, joins)
             .where(conditions)
             .and(searchCondition)
             .orderBy(orderBy)
             .apply { if (pageable.isPaged) limit(pageable.pageSize).offset(pageable.offset) }
-            .fetchAndMap(dslRO)
+            .fetchAndMap(dsl)
 
       val count =
         if (pageable.isUnpaged)
           dtos.size
         else
-          dslRO.fetchCount(
-            dslRO
+          dsl.fetchCount(
+            dsl
               .select(b.ID)
               .from(b)
               .leftJoin(m)
@@ -485,33 +486,34 @@ class BookDtoDao(
     lateinit var notableEntities: Map<String, List<NotableEntityDto>>
     lateinit var genres: Map<String, List<String>>
     dsl.withTempTable(batchSize, bookIds).use { tempTable ->
+      val t = tempTable.dsl
       authors =
-        dsl
+        t
           .selectFrom(a)
           .where(a.BOOK_ID.`in`(tempTable.selectTempStrings()))
           .filter { it.name != null }
           .groupBy({ it.bookId }, { AuthorDto(it.name, it.role) })
 
       tags =
-        dsl
+        t
           .selectFrom(bt)
           .where(bt.BOOK_ID.`in`(tempTable.selectTempStrings()))
           .groupBy({ it.bookId }, { it.tag })
 
       links =
-        dsl
+        t
           .selectFrom(bl)
           .where(bl.BOOK_ID.`in`(tempTable.selectTempStrings()))
           .groupBy({ it.bookId }, { WebLinkDto(it.label, it.url) })
 
       notableEntities =
-        dsl
+        t
           .selectFrom(ne)
           .where(ne.BOOK_ID.`in`(tempTable.selectTempStrings()))
           .groupBy({ it.bookId }, { NotableEntityDto(it.kind, it.name) })
 
       genres =
-        dsl
+        t
           .selectFrom(bg)
           .where(bg.BOOK_ID.`in`(tempTable.selectTempStrings()))
           .groupBy({ it.bookId }, { it.genre })

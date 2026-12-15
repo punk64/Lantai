@@ -58,7 +58,7 @@ class HomeHiddenDao(
   override fun deleteByBookIds(bookIds: Collection<String>) {
     if (bookIds.isEmpty()) return
     dslRW.withTempTable(batchSize, bookIds).use { tempTable ->
-      dslRW.deleteFrom(h).where(h.BOOK_ID.`in`(tempTable.selectTempStrings())).execute()
+      tempTable.dsl.deleteFrom(h).where(h.BOOK_ID.`in`(tempTable.selectTempStrings())).execute()
     }
   }
 }

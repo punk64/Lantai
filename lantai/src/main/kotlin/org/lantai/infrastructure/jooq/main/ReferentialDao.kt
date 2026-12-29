@@ -24,6 +24,8 @@ import org.lantai.language.stripAccents
 import org.jooq.Condition
 import org.jooq.DSLContext
 import org.jooq.OrderField
+import org.jooq.Record1
+import org.jooq.Select
 import org.jooq.SelectFieldOrAsterisk
 import org.jooq.TableField
 import org.jooq.impl.DSL
@@ -181,48 +183,73 @@ class ReferentialDao(
 
   @Deprecated("Use findGenres instead")
   override fun findAllGenres(filterOnLibraryIds: Collection<String>?): Set<String> =
-    dslRO
-      .selectDistinct(g.GENRE)
-      .from(g)
-      .apply {
-        filterOnLibraryIds?.let {
-          leftJoin(s)
-            .on(g.SERIES_ID.eq(s.ID))
-            .where(s.LIBRARY_ID.`in`(it))
-        }
-      }.orderBy(g.GENRE.unicode3())
-      .fetchSet(g.GENRE)
+    fetchGenreUnion(
+      dslRO
+        .selectDistinct(g.GENRE.`as`("genre"))
+        .from(g)
+        .apply {
+          filterOnLibraryIds?.let {
+            leftJoin(s)
+              .on(g.SERIES_ID.eq(s.ID))
+              .where(s.LIBRARY_ID.`in`(it))
+          }
+        },
+      dslRO
+        .selectDistinct(Tables.LIBRARY.CATEGORY.`as`("genre"))
+        .from(Tables.LIBRARY)
+        .where(Tables.LIBRARY.CATEGORY.isNotNull)
+        .and(Tables.LIBRARY.CATEGORY.ne(""))
+        .apply { filterOnLibraryIds?.let { and(Tables.LIBRARY.ID.`in`(it)) } },
+    )
 
   @Deprecated("Use findGenres instead")
   override fun findAllGenresByLibraries(
     libraryIds: Set<String>,
     filterOnLibraryIds: Collection<String>?,
   ): Set<String> =
-    dslRO
-      .selectDistinct(g.GENRE)
-      .from(g)
-      .leftJoin(s)
-      .on(g.SERIES_ID.eq(s.ID))
-      .where(s.LIBRARY_ID.`in`(libraryIds))
-      .apply { filterOnLibraryIds?.let { and(s.LIBRARY_ID.`in`(it)) } }
-      .orderBy(g.GENRE.unicode3())
-      .fetchSet(g.GENRE)
+    fetchGenreUnion(
+      dslRO
+        .selectDistinct(g.GENRE.`as`("genre"))
+        .from(g)
+        .leftJoin(s)
+        .on(g.SERIES_ID.eq(s.ID))
+        .where(s.LIBRARY_ID.`in`(libraryIds))
+        .apply { filterOnLibraryIds?.let { and(s.LIBRARY_ID.`in`(it)) } },
+      dslRO
+        .selectDistinct(Tables.LIBRARY.CATEGORY.`as`("genre"))
+        .from(Tables.LIBRARY)
+        .where(Tables.LIBRARY.ID.`in`(libraryIds))
+        .and(Tables.LIBRARY.CATEGORY.isNotNull)
+        .and(Tables.LIBRARY.CATEGORY.ne(""))
+        .apply { filterOnLibraryIds?.let { and(Tables.LIBRARY.ID.`in`(it)) } },
+    )
 
   @Deprecated("Use findGenres instead")
   override fun findAllGenresByCollection(
     collectionId: String,
     filterOnLibraryIds: Collection<String>?,
   ): Set<String> =
-    dslRO
-      .selectDistinct(g.GENRE)
-      .from(g)
-      .leftJoin(cs)
-      .on(g.SERIES_ID.eq(cs.SERIES_ID))
-      .apply { filterOnLibraryIds?.let { leftJoin(s).on(g.SERIES_ID.eq(s.ID)) } }
-      .where(cs.COLLECTION_ID.eq(collectionId))
-      .apply { filterOnLibraryIds?.let { and(s.LIBRARY_ID.`in`(it)) } }
-      .orderBy(g.GENRE.unicode3())
-      .fetchSet(g.GENRE)
+    fetchGenreUnion(
+      dslRO
+        .selectDistinct(g.GENRE.`as`("genre"))
+        .from(g)
+        .leftJoin(cs)
+        .on(g.SERIES_ID.eq(cs.SERIES_ID))
+        .apply { filterOnLibraryIds?.let { leftJoin(s).on(g.SERIES_ID.eq(s.ID)) } }
+        .where(cs.COLLECTION_ID.eq(collectionId))
+        .apply { filterOnLibraryIds?.let { and(s.LIBRARY_ID.`in`(it)) } },
+      dslRO
+        .selectDistinct(Tables.LIBRARY.CATEGORY.`as`("genre"))
+        .from(Tables.LIBRARY)
+        .join(s)
+        .on(s.LIBRARY_ID.eq(Tables.LIBRARY.ID))
+        .join(cs)
+        .on(cs.SERIES_ID.eq(s.ID))
+        .where(cs.COLLECTION_ID.eq(collectionId))
+        .and(Tables.LIBRARY.CATEGORY.isNotNull)
+        .and(Tables.LIBRARY.CATEGORY.ne(""))
+        .apply { filterOnLibraryIds?.let { and(Tables.LIBRARY.ID.`in`(it)) } },
+    )
 
   override fun findGenres(
     context: SearchContext,
@@ -231,8 +258,106 @@ class ReferentialDao(
     pageable: Pageable,
   ): Page<String> {
     filterBy?.let { require(it.type in setOf(FilterByEntity.LIBRARY, FilterByEntity.COLLECTION)) }
+    val restriction = ContentRestrictionsSearchHelper(context.restrictions).toCondition()
+    val eligibleSeries = genreEligibleSeries(context, filterBy, restriction)
+    val eligibleLibraries = genreEligibleLibraries(context, filterBy, restriction)
 
-    return findGeneric(context, search, filterBy, pageable, g, g.GENRE, g.SERIES_ID, null, { it?.genre }, Sort.by("genre"))
+    val native =
+      dslRO
+        .selectDistinct(g.GENRE.`as`("genre"))
+        .from(g)
+        .where(g.SERIES_ID.`in`(eligibleSeries))
+    val libraries =
+      dslRO
+        .selectDistinct(Tables.LIBRARY.CATEGORY.`as`("genre"))
+        .from(Tables.LIBRARY)
+        .where(Tables.LIBRARY.ID.`in`(eligibleLibraries))
+        .and(Tables.LIBRARY.CATEGORY.isNotNull)
+        .and(Tables.LIBRARY.CATEGORY.ne(""))
+    val all = native.union(libraries).asTable("genres")
+    val genre = all.field("genre", String::class.java)!!
+    val query =
+      dslRO
+        .selectDistinct(genre)
+        .from(all)
+        .where(genre.isNotNull)
+        .apply { if (!search.isNullOrBlank()) and(genre.udfStripAccents().contains(search.stripAccents())) }
+        .orderBy(genre.unicode3())
+
+    val count = if (pageable.isUnpaged) null else dslRO.fetchCount(query)
+    val items =
+      if (pageable.isEmpty())
+        emptyList()
+      else
+        query
+          .apply { if (pageable.isPaged) limit(pageable.pageSize).offset(pageable.offset) }
+          .fetch(genre)
+    return buildPage(items, pageable, count ?: items.size, Sort.by("genre"))
+  }
+
+  private fun genreEligibleSeries(
+    context: SearchContext,
+    filterBy: FilterBy?,
+    restriction: Pair<Condition, Set<RequiredJoin>>,
+  ) = dslRO
+    .selectDistinct(g.SERIES_ID)
+    .from(g)
+    .join(s)
+    .on(g.SERIES_ID.eq(s.ID))
+    .apply { if (filterBy?.type == FilterByEntity.COLLECTION) join(cs).on(cs.SERIES_ID.eq(g.SERIES_ID)) }
+    .apply {
+      restriction.second.forEach { joinRequired ->
+        when (joinRequired) {
+          RequiredJoin.SeriesMetadata -> join(sd).on(sd.SERIES_ID.eq(g.SERIES_ID))
+          else -> Unit
+        }
+      }
+    }.where(restriction.first)
+    .apply { context.libraryIds?.let { and(s.LIBRARY_ID.`in`(it)) } }
+    .apply {
+      filterBy?.let {
+        when (it.type) {
+          FilterByEntity.LIBRARY -> and(s.LIBRARY_ID.`in`(it.ids))
+          FilterByEntity.COLLECTION -> and(cs.COLLECTION_ID.`in`(it.ids))
+          else -> Unit
+        }
+      }
+    }
+
+  private fun genreEligibleLibraries(
+    context: SearchContext,
+    filterBy: FilterBy?,
+    restriction: Pair<Condition, Set<RequiredJoin>>,
+  ) = dslRO
+    .selectDistinct(s.LIBRARY_ID)
+    .from(s)
+    .apply { if (filterBy?.type == FilterByEntity.COLLECTION) join(cs).on(cs.SERIES_ID.eq(s.ID)) }
+    .apply {
+      restriction.second.forEach { joinRequired ->
+        when (joinRequired) {
+          RequiredJoin.SeriesMetadata -> join(sd).on(sd.SERIES_ID.eq(s.ID))
+          else -> Unit
+        }
+      }
+    }.where(restriction.first)
+    .apply { context.libraryIds?.let { and(s.LIBRARY_ID.`in`(it)) } }
+    .apply {
+      filterBy?.let {
+        when (it.type) {
+          FilterByEntity.LIBRARY -> and(s.LIBRARY_ID.`in`(it.ids))
+          FilterByEntity.COLLECTION -> and(cs.COLLECTION_ID.`in`(it.ids))
+          else -> Unit
+        }
+      }
+    }
+
+  private fun fetchGenreUnion(
+    native: Select<Record1<String>>,
+    libraries: Select<Record1<String>>,
+  ): Set<String> {
+    val all = native.union(libraries).asTable("genres")
+    val genre = all.field("genre", String::class.java)!!
+    return dslRO.selectDistinct(genre).from(all).where(genre.isNotNull).orderBy(genre.unicode3()).fetchSet(genre)
   }
 
   @Deprecated("Use findTags instead")

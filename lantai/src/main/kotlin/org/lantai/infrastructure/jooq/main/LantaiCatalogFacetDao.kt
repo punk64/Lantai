@@ -24,7 +24,7 @@ class LantaiCatalogFacetDao(
     val base = baseCondition(libraryId)
     return linkedMapOf(
       "total" to countSeries(base),
-      "genres" to groupValues(g.GENRE, g.SERIES_ID, base),
+      "genres" to genres(base),
       "publishers" to groupValues(d.PUBLISHER, d.SERIES_ID, base, d.PUBLISHER.ne("")),
       "onlinePublishers" to groupValues(d.PUBLISHER, d.SERIES_ID, onlineOnly(base), d.PUBLISHER.ne("")),
       "statuses" to groupValues(d.STATUS, d.SERIES_ID, base),
@@ -64,6 +64,42 @@ class LantaiCatalogFacetDao(
 
   private fun countSeries(base: org.jooq.Condition): Int =
     dslRO.select(DSL.countDistinct(s.ID)).from(s).where(base).fetchOne(0, Int::class.java) ?: 0
+
+  private fun genres(base: org.jooq.Condition): List<Map<String, Any>> {
+    val native =
+      dslRO
+        .select(g.GENRE.`as`("value"), s.ID.`as`("series_id"))
+        .from(s)
+        .join(g)
+        .on(g.SERIES_ID.eq(s.ID))
+        .where(base)
+    val injected =
+      dslRO
+        .select(Tables.LIBRARY.CATEGORY.`as`("value"), s.ID.`as`("series_id"))
+        .from(s)
+        .join(Tables.LIBRARY)
+        .on(Tables.LIBRARY.ID.eq(s.LIBRARY_ID))
+        .where(base)
+        .and(Tables.LIBRARY.CATEGORY.isNotNull)
+        .and(Tables.LIBRARY.CATEGORY.ne(""))
+    val all = native.unionAll(injected).asTable("all_genres")
+    val value = all.field("value", String::class.java)!!
+    val seriesId = all.field("series_id", String::class.java)!!
+    val counter = DSL.countDistinct(seriesId)
+    return dslRO
+      .select(value, counter)
+      .from(all)
+      .where(value.isNotNull)
+      .and(value.ne(""))
+      .groupBy(value)
+      .orderBy(counter.desc())
+      .fetch()
+      .mapNotNull { record ->
+        val v = record.value1() ?: return@mapNotNull null
+        if (v.isBlank()) return@mapNotNull null
+        mapOf("value" to v, "count" to (record.value2() ?: 0))
+      }
+  }
 
   private fun groupValues(
     value: org.jooq.Field<String>,

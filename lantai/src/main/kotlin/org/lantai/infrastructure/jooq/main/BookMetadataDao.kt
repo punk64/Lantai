@@ -5,6 +5,7 @@ import org.lantai.domain.model.BookMetadata
 import org.lantai.domain.model.NotableEntity
 import org.lantai.domain.model.WebLink
 import org.lantai.domain.persistence.BookMetadataRepository
+import org.lantai.infrastructure.jooq.LantaiLibraryCategory
 import org.lantai.infrastructure.jooq.SplitDslDaoBase
 import org.lantai.infrastructure.jooq.TempTable.Companion.withTempTable
 import org.lantai.infrastructure.metadata.AuthorNameCleaner
@@ -197,6 +198,13 @@ class BookMetadataDao(
     metadatas.forEach { updateMetadata(it) }
   }
 
+  private fun stripLibraryCategory(metadata: BookMetadata): BookMetadata {
+    val category = LantaiLibraryCategory.categoryOfBook(dslRW, metadata.bookId) ?: return metadata
+    val existing = dslRW.select(bg.GENRE).from(bg).where(bg.BOOK_ID.eq(metadata.bookId)).fetchSet(bg.GENRE)
+    if (existing.contains(category)) return metadata
+    return metadata.copy(genres = metadata.genres - category)
+  }
+
   private fun updateMetadata(metadata: BookMetadata) {
     dslRW
       .update(d)
@@ -250,7 +258,7 @@ class BookMetadataDao(
     dslRW.insertNotableEntities(listOf(metadata))
     dslRW.insertTags(listOf(metadata))
     dslRW.insertLinks(listOf(metadata))
-    dslRW.insertGenres(listOf(metadata))
+    dslRW.insertGenres(listOf(stripLibraryCategory(metadata)))
   }
 
   private fun DSLContext.insertAuthors(metadatas: Collection<BookMetadata>) {

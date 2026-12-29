@@ -40,6 +40,7 @@ data class Library(
   val trashMaxBytes: Long? = null,
   val unavailableDate: LocalDateTime? = null,
   val volumeGrouping: Boolean = false,
+  val category: String? = null,
   val id: String = TsidCreator.getTsid256().toString(),
   override val createdDate: LocalDateTime = LocalDateTime.now(),
   override val lastModifiedDate: LocalDateTime = createdDate,

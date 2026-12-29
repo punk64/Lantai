@@ -276,6 +276,7 @@
     return {
       id: l.id,
       name: l.name,
+      category: l.category || '',
       type: l.type === 'ONLINE' ? 'ONLINE' : 'LOCAL',
       mediaType: '',
       root: l.root || '',

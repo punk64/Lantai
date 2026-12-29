@@ -195,6 +195,7 @@ class LibraryController(
             analyzeDimensions = analyzeDimensions ?: existing.analyzeDimensions,
             oneshotsDirectory = if (isSet("oneshotsDirectory")) oneshotsDirectory?.ifBlank { null } else existing.oneshotsDirectory,
             volumeGrouping = volumeGrouping ?: existing.volumeGrouping,
+            category = if (isSet("category")) category?.trim()?.ifBlank { null } else existing.category,
           )
         }
       try {

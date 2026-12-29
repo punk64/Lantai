@@ -7,6 +7,7 @@ import org.lantai.domain.model.ContentRestrictions
 import org.lantai.domain.model.ReadList
 import org.lantai.domain.model.SearchContext
 import org.lantai.infrastructure.jooq.BookSearchHelper
+import org.lantai.infrastructure.jooq.LantaiLibraryCategory
 import org.lantai.infrastructure.jooq.RequiredJoin
 import org.lantai.infrastructure.jooq.SplitDslDaoBase
 import org.lantai.infrastructure.jooq.TempTable
@@ -479,6 +480,7 @@ class BookDtoDao(
   private fun ResultQuery<Record>.fetchAndMap(dsl: DSLContext): MutableList<BookDto> {
     val records = fetch()
     val bookIds = records.getValues(b.ID)
+    val categories = LantaiLibraryCategory.categoriesByLibrary(dsl, records.getValues(b.LIBRARY_ID))
 
     lateinit var authors: Map<String, List<AuthorDto>>
     lateinit var tags: Map<String, List<String>>
@@ -527,7 +529,7 @@ class BookDtoDao(
         val rr = rec.into(r)
         val seriesTitle = rec.into(sd.TITLE).component1()
 
-        br.toDto(mr.toDto(), dr.toDto(authors[br.id].orEmpty(), tags[br.id].orEmpty().toSet(), links[br.id].orEmpty(), notableEntities[br.id].orEmpty(), genres[br.id].orEmpty().toSet()), if (rr.userId != null) rr.toDto() else null, seriesTitle)
+        br.toDto(mr.toDto(), dr.toDto(authors[br.id].orEmpty(), tags[br.id].orEmpty().toSet(), links[br.id].orEmpty(), notableEntities[br.id].orEmpty(), LantaiLibraryCategory.merge(genres[br.id].orEmpty().toSet(), categories[br.libraryId])), if (rr.userId != null) rr.toDto() else null, seriesTitle)
       }
   }
 

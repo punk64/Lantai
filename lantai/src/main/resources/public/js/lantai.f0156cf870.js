@@ -651,6 +651,7 @@
     return {
       id: l.id,
       name: l.name,
+      category: l.category || '',
       type: l.type === 'ONLINE' ? 'ONLINE' : 'LOCAL',
       mediaType: '',
       root: l.root || '',
@@ -3053,6 +3054,7 @@ Routes.home = (v) => {
   loadHomeWant();
   loadHomeOrder();
   const A = homeApp.data, CT = A ? A.counts : null;
+  const H = homeHidden();
   const reading = BOOKS.filter(b => prog(b.id) && !prog(b.id).completed && !H.has(b.id)).sort((a, b) => prog(b.id).at - prog(a.id).at).slice(0, 6);
   const fedReading = A && A.continueReading && A.continueReading.length ? A.continueReading.slice(0, 6) : null;
   const today = SESSIONS.filter(s => s.start > Date.now() - dayMs).reduce((a, s) => a + s.dur, 0) + S.sessionExtra;
@@ -5551,7 +5553,7 @@ Routes.book = (v, seg) => {
     '<div class="crumb"><a data-go="/browse">' + L.t('书库') + '</a><i>/</i>' +
     (online
       ? '<a data-go="/series/' + s.id + '">' + esc(s.t) + '</a><i>/</i><b>' + esc(bookTitle(b)) + '</b>'
-      : (s.t === bookTitle(b) ? '' : '<a data-go="/series/' + s.id + '">' + esc(s.t) + '</a><i>/</i>') + '<b>' + esc(bookTitle(b)) + '</b>') +
+      : '<a data-go="/series/' + s.id + '">' + esc(s.t) + '</a><i>/</i><b>' + esc(bookTitle(b)) + '</b>') +
     '</div>' +
     '<div class="bk-head">' +
     '<div class="bk-side" style="cursor:zoom-in" data-cov="books:' + b.id + '" data-cov-title="' + esc(titleText) + "\" title=\"" + L.t("点击查看大图") + "\">" + coverArt(s.t + b.id, s.t, { id: b.id, kind: 'book', fmt: b.fmt, status: b.status, vert: true }) + '</div>' +
@@ -5597,7 +5599,7 @@ Routes.book = (v, seg) => {
         '<button class="btn sm ghost" data-bcover="' + b.id + '">' + ico('layers') + L.t('封面') + '</button>' +
         '<button class="btn sm ghost" data-bref="' + b.id + '">' + ico('sync') + L.t('刷新') + '</button>' +
         '<button class="btn sm ghost" data-bana="' + b.id + '">' + ico('cpu') + L.t('重新分析') + '</button>' +
-        '<button class="btn sm ghost" data-act="dlfile">' + ico('dl') + L.t('下载') + '</button>' +
+        '<button class="btn sm ghost" data-act="dlfile" data-id="' + b.id + '">' + ico('dl') + L.t('下载') + '</button>' +
         '<button class="btn sm ghost danger" data-bdel="' + b.id + '">' + ico('trash') + L.t('删除文件') + '</button>' +
         '</div>') +
     '</div></div>' +
@@ -11686,6 +11688,7 @@ function libModalBody(l, type) {
       '<div class="note">' + L.t('扫描间隔与入库格式固定关闭，内容通过在线源加入书架产生；若服务端已存在在线库，创建会直接返回现有库。') + '</div>';
   }
   return '<div class="field"><label>' + L.t('名称') + '</label><input class="inp" id="lmName" value="' + esc(l ? l.name : '') + "\" placeholder=\"" + L.t("漫画库") + "\">" + '</div>' +
+    (l ? '<div class="field"><label>' + L.t('分类') + '</label><input class="inp" id="lmCat" value="' + esc(l.category || '') + '" placeholder="' + L.t('留空表示不设置') + '"></div>' : '') +
     '<div class="field"><label>' + L.t('根目录（一个库对应一个目录）') + '</label><div class="rowflex" style="gap:6px"><input class="inp mono" id="lmRoot" style="font-size:11.5px;flex:1" value="' + esc(l ? l.root : '') + '"' + (online ? ' disabled' : '') + '>' +
     (online ? '' : '<button class="btn sm" data-fsbrowse="lmFs" data-fsinput="lmRoot">' + ico('folder') + L.t('浏览') + '</button>') +
     '</div><div id="lmFs"></div></div>' +
@@ -11780,6 +11783,8 @@ function libModal(l) {
         $$('#modal [data-lma]').forEach(c => { body[c.dataset.lma] = c.checked; });
         const one = $('#modal #lmOne');
         if (one) body.oneshotsDirectory = one.value.trim();
+        const cat = $('#lmCat');
+        if (cat) body.category = cat.value.trim();
         const exc = $('#modal #lmExc');
         if (exc) body.scanDirectoryExclusions = exc.value.split('\n').map(s => s.trim()).filter(Boolean);
         btn.disabled = true;
@@ -11896,7 +11901,7 @@ function wire(root) {
     if (a === 'export-ann') exportAnn();
   });
 }
-function segBookId() { const seg = S.route.split('/')[1]; return seg && book(seg) ? seg : null; }
+function segBookId() { const seg = S.route.split('/')[2]; return seg && book(seg) ? seg : null; }
 function exportAnn() {
   const data = ANNOTATIONS.map(a => ({ bookId: a.book, href: a.href, locations: { progression: a.progression }, textBefore: a.before, textHighlight: a.mark, textAfter: a.after, color: a.color, marker: a.kind, note: a.note }));
   const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));

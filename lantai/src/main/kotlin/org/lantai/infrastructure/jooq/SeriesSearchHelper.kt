@@ -275,12 +275,29 @@ class SeriesSearchHelper(
               .from(Tables.SERIES_METADATA_GENRE)
               .where(Tables.SERIES_METADATA_GENRE.GENRE.isNotNull)
           }
+          val libraryEquals = { genre: String ->
+            DSL
+              .select(Tables.LIBRARY.ID)
+              .from(Tables.LIBRARY)
+              .where(
+                Tables.LIBRARY.CATEGORY
+                  .unicode1()
+                  .equal(genre),
+              )
+          }
+          val libraryAny = {
+            DSL
+              .select(Tables.LIBRARY.ID)
+              .from(Tables.LIBRARY)
+              .where(Tables.LIBRARY.CATEGORY.isNotNull)
+              .and(Tables.LIBRARY.CATEGORY.ne(""))
+          }
 
           when (searchCondition.operator) {
-            is SearchOperator.Is -> field.`in`(innerEquals(searchCondition.operator.value))
-            is SearchOperator.IsNot -> field.notIn(innerEquals(searchCondition.operator.value))
-            is SearchOperator.IsNullT<*> -> field.notIn(innerAny())
-            is SearchOperator.IsNotNullT<*> -> field.`in`(innerAny())
+            is SearchOperator.Is -> field.`in`(innerEquals(searchCondition.operator.value)).or(Tables.SERIES.LIBRARY_ID.`in`(libraryEquals(searchCondition.operator.value)))
+            is SearchOperator.IsNot -> field.notIn(innerEquals(searchCondition.operator.value)).and(Tables.SERIES.LIBRARY_ID.notIn(libraryEquals(searchCondition.operator.value)))
+            is SearchOperator.IsNullT<*> -> field.notIn(innerAny()).and(Tables.SERIES.LIBRARY_ID.notIn(libraryAny()))
+            is SearchOperator.IsNotNullT<*> -> field.`in`(innerAny()).or(Tables.SERIES.LIBRARY_ID.`in`(libraryAny()))
           }
         } to emptySet()
 

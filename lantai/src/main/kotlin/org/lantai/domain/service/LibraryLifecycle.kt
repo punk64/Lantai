@@ -48,12 +48,13 @@ class LibraryLifecycle(
     val existing = libraryRepository.findAll()
     checkLibraryValidity(library, existing)
 
-    libraryRepository.insert(library)
-    if (scan) taskEmitter.scanLibrary(library.id, priority = HIGHEST_PRIORITY)
+    val created = library.copy(category = library.category ?: library.name)
+    libraryRepository.insert(created)
+    if (scan) taskEmitter.scanLibrary(created.id, priority = HIGHEST_PRIORITY)
 
-    eventPublisher.publishEvent(DomainEvent.LibraryAdded(library))
+    eventPublisher.publishEvent(DomainEvent.LibraryAdded(created))
 
-    return libraryRepository.findById(library.id)
+    return libraryRepository.findById(created.id)
   }
 
   fun updateLibrary(toUpdate: Library) {

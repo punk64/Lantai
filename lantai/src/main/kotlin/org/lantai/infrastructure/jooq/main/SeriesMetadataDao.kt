@@ -4,6 +4,7 @@ import org.lantai.domain.model.AlternateTitle
 import org.lantai.domain.model.SeriesMetadata
 import org.lantai.domain.model.WebLink
 import org.lantai.domain.persistence.SeriesMetadataRepository
+import org.lantai.infrastructure.jooq.LantaiLibraryCategory
 import org.lantai.infrastructure.jooq.SplitDslDaoBase
 import org.lantai.infrastructure.jooq.TempTable.Companion.withTempTable
 import org.lantai.jooq.main.Tables
@@ -120,6 +121,13 @@ class SeriesMetadataDao(
     dslRW.insertAlternateTitles(metadata)
   }
 
+  private fun stripLibraryCategory(metadata: SeriesMetadata): SeriesMetadata {
+    val category = LantaiLibraryCategory.categoryOfSeries(dslRW, metadata.seriesId) ?: return metadata
+    val existing = dslRW.select(g.GENRE).from(g).where(g.SERIES_ID.eq(metadata.seriesId)).fetchSet(g.GENRE)
+    if (existing.contains(category)) return metadata
+    return metadata.copy(genres = metadata.genres - category)
+  }
+
   @Transactional
   override fun update(metadata: SeriesMetadata) {
     dslRW
@@ -179,7 +187,7 @@ class SeriesMetadataDao(
       .where(sat.SERIES_ID.eq(metadata.seriesId))
       .execute()
 
-    dslRW.insertGenres(metadata)
+    dslRW.insertGenres(stripLibraryCategory(metadata))
     dslRW.insertTags(metadata)
     dslRW.insertSharingLabels(metadata)
     dslRW.insertLinks(metadata)

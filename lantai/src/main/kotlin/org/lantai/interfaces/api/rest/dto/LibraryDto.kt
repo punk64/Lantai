@@ -6,6 +6,7 @@ import org.lantai.infrastructure.web.toFilePath
 data class LibraryDto(
   val id: String,
   val name: String,
+  val category: String?,
   val root: String,
   val importComicInfoBook: Boolean,
   val importComicInfoSeries: Boolean,
@@ -43,6 +44,7 @@ fun Library.toDto(includeRoot: Boolean) =
   LibraryDto(
     id = id,
     name = name,
+    category = category,
     root = if (includeRoot) this.root.toFilePath() else "",
     importComicInfoBook = importComicInfoBook,
     importComicInfoSeries = importComicInfoSeries,

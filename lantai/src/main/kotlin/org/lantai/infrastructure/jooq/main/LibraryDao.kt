@@ -116,6 +116,7 @@ class LibraryDao(
       .set(l.TRASH_MAX_BYTES, library.trashMaxBytes)
       .set(l.UNAVAILABLE_DATE, library.unavailableDate)
       .set(l.VOLUME_GROUPING, library.volumeGrouping)
+      .set(l.CATEGORY, library.category)
       .execute()
 
     dslRW.insertDirectoryExclusions(library)
@@ -157,6 +158,7 @@ class LibraryDao(
       .set(l.TRASH_MAX_BYTES, library.trashMaxBytes)
       .set(l.UNAVAILABLE_DATE, library.unavailableDate)
       .set(l.VOLUME_GROUPING, library.volumeGrouping)
+      .set(l.CATEGORY, library.category)
       .set(l.LAST_MODIFIED_DATE, LocalDateTime.now(ZoneId.of("Z")))
       .where(l.ID.eq(library.id))
       .execute()
@@ -217,6 +219,7 @@ class LibraryDao(
       trashMaxBytes = trashMaxBytes,
       unavailableDate = unavailableDate,
       volumeGrouping = volumeGrouping,
+      category = category,
       id = id,
       createdDate = createdDate.toCurrentTimeZone(),
       lastModifiedDate = lastModifiedDate.toCurrentTimeZone(),

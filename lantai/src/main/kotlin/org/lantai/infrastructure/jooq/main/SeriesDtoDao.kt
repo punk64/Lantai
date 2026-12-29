@@ -4,6 +4,7 @@ import org.lantai.application.query.isEmpty
 import org.lantai.domain.model.SearchContext
 import org.lantai.domain.model.SearchField
 import org.lantai.domain.model.SeriesSearch
+import org.lantai.infrastructure.jooq.LantaiLibraryCategory
 import org.lantai.infrastructure.jooq.RequiredJoin
 import org.lantai.infrastructure.jooq.SeriesSearchHelper
 import org.lantai.infrastructure.jooq.SplitDslDaoBase
@@ -314,6 +315,7 @@ class SeriesDtoDao(
   private fun ResultQuery<Record>.fetchAndMap(dsl: DSLContext): MutableList<SeriesDto> {
     val records = fetch()
     val seriesIds = records.getValues(s.ID)
+    val categories = LantaiLibraryCategory.categoriesByLibrary(dsl, records.getValues(s.LIBRARY_ID))
 
     lateinit var genres: Map<String, List<String>>
     lateinit var tags: Map<String, List<String>>
@@ -392,7 +394,7 @@ class SeriesDtoDao(
           booksReadCount,
           booksUnreadCount,
           booksInProgressCount,
-          dr.toDto(genres[sr.id].orEmpty().toSet(), tags[sr.id].orEmpty().toSet(), sharingLabels[sr.id].orEmpty().toSet(), links[sr.id].orEmpty(), alternateTitles[sr.id].orEmpty()),
+          dr.toDto(LantaiLibraryCategory.merge(genres[sr.id].orEmpty().toSet(), categories[sr.libraryId]), tags[sr.id].orEmpty().toSet(), sharingLabels[sr.id].orEmpty().toSet(), links[sr.id].orEmpty(), alternateTitles[sr.id].orEmpty()),
           bmar.toDto(aggregatedAuthors[sr.id].orEmpty(), aggregatedNotableEntities[sr.id].orEmpty(), aggregatedTags[sr.id].orEmpty().toSet()),
         )
       }

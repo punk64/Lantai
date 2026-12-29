@@ -1097,7 +1097,7 @@ function openTasks() {
 }
 
 /* ============================ 首页 / 浏览 / 详情 ============================ */
-S.browse = { mode: 'series', bsrc: 'all', fmt: 'all', state: 'all', sort: 'updated', view: 'grid', q: '', libFilter: 'all', srcQ: '', srcSub: 'all', sstate: 'all', year: 'all', genre: 'all', region: 'all', scrape: 'all', letter: '', sel: {}, src: 'all', pg: 1, size: 50, pick: false };
+S.browse = { mode: 'series', bsrc: 'all', fmt: 'all', state: 'all', sort: 'updated', view: 'grid', q: '', libFilter: 'all', srcQ: '', srcSub: 'all', sstate: 'all', year: 'all', genre: 'all', filterMore: {}, region: 'all', scrape: 'all', letter: '', sel: {}, src: 'all', pg: 1, size: 50, pick: false };
 const PAGE_SIZES = [20, 50, 100, 200];
 
 function statOf(sid) {
@@ -2697,16 +2697,24 @@ const bookNumCn = b => { const n = String(b.mdNum || '').trim(); return n ? L.t(
 function fchip(attr, key, val, label, B) {
   return '<span class="chip' + ((B[key] || 'all') === val ? ' on' : '') + '" data-' + attr + '="' + esc(val) + '">' + esc(label) + '</span>';
 }
+const FILTER_LIMIT = 12;
+function clippedChips(chips, moreKey, B) {
+  const expanded = !!(B.filterMore || (B.filterMore = {}))[moreKey];
+  const list = expanded ? chips : chips.slice(0, FILTER_LIMIT);
+  return list.join('') + (chips.length > FILTER_LIMIT
+    ? '<span class="chip more" data-more="' + moreKey + '">' + (expanded ? L.t('收起') : L.t('nav.gMore')) + '</span>'
+    : '');
+}
 function libLetterBarHtml(B, mode) {
   const raw = groupCache.list || [];
   const groups = raw.filter(g => g && g.group && g.group !== '#' && g.count > 0);
   const hash = raw.find(g => g && g.group === '#');
   if (!groups.length && !hash) return '';
   const list = groups.concat(hash ? [hash] : []);
-  return '<div class="frow"><span class="lbl" style="margin:0">' + L.t('首字母') + '</span><div class="chips">' +
-    '<span class="chip' + (!B.letter ? ' on' : '') + "\" data-bletter=\"\">" + L.t("全部") + '</span>' +
-    list.map(g => '<span class="chip' + (B.letter === g.group ? ' on' : '') + '" data-bletter="' + esc(g.group) + '">' + esc(g.group) +
-      '<span class="mini" style="opacity:.55;margin-left:4px">' + g.count + '</span></span>').join('') + '</div></div>';
+  const chips = ['<span class="chip' + (!B.letter ? ' on' : '') + '" data-bletter="">' + L.t('全部') + '</span>']
+    .concat(list.map(g => '<span class="chip' + (B.letter === g.group ? ' on' : '') + '" data-bletter="' + esc(g.group) + '">' + esc(g.group) +
+      '<span class="mini" style="opacity:.55;margin-left:4px">' + g.count + '</span></span>'));
+  return '<div class="frow"><span class="lbl" style="margin:0">' + L.t('首字母') + '</span><div class="chips">' + clippedChips(chips, 'letter', B) + '</div></div>';
 }
 function currentLibId() {
   const parts = String(S.route || '').split('/');
@@ -2718,17 +2726,17 @@ function libFilterHtml(B, mode) {
   const srcNames = (fc.onlinePublishers || []).map(x => x.value);
   const curLib = currentLibId() ? lib(currentLibId()) : null;
   const row = (label, chips) => '<div class="frow"><span class="lbl" style="margin:0">' + label + '</span><div class="chips">' + chips + '</div></div>';
-  const fmt = fchip('bfmt', 'fmt', 'all', L.t('全部'), B) + ['cbx', 'epub', 'pdf', 'txt'].map(x => fchip('bfmt', 'fmt', x, SCAN_CN[x], B)).join('');
-  const state = fchip('bstate', 'sstate', 'all', L.t('全部'), B) + ['ONGOING', 'ENDED', 'HIATUS', 'ABANDONED'].map(x => fchip('bstate', 'sstate', x, statusLabel(x), B)).join('');
+  const empty = '<span class="mini" style="align-self:center">' + L.t('刮削后可用') + '</span>';
+  const fmt = clippedChips([fchip('bfmt', 'fmt', 'all', L.t('全部'), B)].concat(['cbx', 'epub', 'pdf', 'txt'].map(x => fchip('bfmt', 'fmt', x, SCAN_CN[x], B))), 'fmt', B);
+  const state = clippedChips([fchip('bstate', 'sstate', 'all', L.t('全部'), B)].concat(['ONGOING', 'ENDED', 'HIATUS', 'ABANDONED'].map(x => fchip('bstate', 'sstate', x, statusLabel(x), B))), 'sstate', B);
   const regionCodes = fc.regions.map(x => x.value);
-  const regionRow = row(L.t('地区'), fchip('bregion', 'region', 'all', L.t('全部'), B) + regionCodes.map(c => fchip('bregion', 'region', c, regionCn(c), B)).join('') + fchip('bregion', 'region', '__none', L.t('未知'), B));
-  const scrapeRow = row(L.t('刮削'), ['all', 'done', 'none', 'bad'].map(k => fchip('bscrape', 'scrape', k, k === 'all' ? L.t('全部') : SCRAPE_STATE_CN[k], B)).join(''));
-  const yearRow = row(L.t('年份'), fchip('byear', 'year', 'all', L.t('全部'), B) + (fc.years.length ? fc.years.map(y => fchip('byear', 'year', y.value, y.value, B)).join('') : '<span class="mini" style="align-self:center">' + L.t('刮削后可用') + '</span>'));
-  const genreRow = row(L.t('meta.genres'), fchip('bgenre', 'genre', 'all', L.t('全部'), B) + (fc.genres.length ? fc.genres.slice(0, 12).map(g => fchip('bgenre', 'genre', g.value, g.value, B)).join('') : '<span class="mini" style="align-self:center">' + L.t('刮削后可用') + '</span>'));
+  const regionRow = row(L.t('地区'), clippedChips([fchip('bregion', 'region', 'all', L.t('全部'), B)].concat(regionCodes.map(c => fchip('bregion', 'region', c, regionCn(c), B)), [fchip('bregion', 'region', '__none', L.t('未知'), B)]), 'region', B));
+  const scrapeRow = row(L.t('刮削'), clippedChips(['all', 'done', 'none', 'bad'].map(k => fchip('bscrape', 'scrape', k, k === 'all' ? L.t('全部') : SCRAPE_STATE_CN[k], B)), 'scrape', B));
+  const yearRow = row(L.t('年份'), fc.years.length ? clippedChips([fchip('byear', 'year', 'all', L.t('全部'), B)].concat(fc.years.map(y => fchip('byear', 'year', y.value, y.value, B))), 'year', B) : empty);
+  const genreRow = row(L.t('meta.genres'), fc.genres.length ? clippedChips([fchip('bgenre', 'genre', 'all', L.t('全部'), B)].concat(fc.genres.map(g => fchip('bgenre', 'genre', g.value, g.value, B))), 'genre', B) : empty);
   return (srcNames.length && (!curLib || curLib.type === 'ONLINE')
-    ? row(L.t('在线源'),
-      '<span class="chip' + (B.src === 'all' ? ' on' : '') + "\" data-libsrc=\"all\">" + L.t("全部（") + srcNames.length + L.t('）') + '</span>' +
-      srcNames.map(x => '<span class="chip' + (B.src === x ? ' on' : '') + '" data-libsrc="' + esc(x) + '">' + esc(x) + '</span>').join(''))
+    ? row(L.t('在线源'), clippedChips(['<span class="chip' + (B.src === 'all' ? ' on' : '') + '" data-libsrc="all">' + L.t('全部（') + srcNames.length + L.t('）') + '</span>']
+      .concat(srcNames.map(x => '<span class="chip' + (B.src === x ? ' on' : '') + '" data-libsrc="' + esc(x) + '">' + esc(x) + '</span>')), 'src', B))
     : '') +
     '<div class="frow"><span class="lbl" style="margin:0">' + L.t('格式') + '</span><div class="chips">' + fmt + '</div><span class="sep"></span><span class="lbl" style="margin:0">' + L.t('连载') + '</span><div class="chips">' + state + '</div></div>' +
     (regionCodes.length ? regionRow : '') +
@@ -2756,6 +2764,11 @@ function wireLibFilters(v, B) {
   v.querySelectorAll('[data-bstate]').forEach(el => el.onclick = () => { B.sstate = el.dataset.bstate; B.pg = 1; render(); });
   v.querySelectorAll('[data-byear]').forEach(el => el.onclick = () => { B.year = el.dataset.byear; B.pg = 1; render(); });
   v.querySelectorAll('[data-bgenre]').forEach(el => el.onclick = () => { B.genre = el.dataset.bgenre; B.pg = 1; render(); });
+  v.querySelectorAll('[data-more]').forEach(el => el.onclick = () => {
+    const k = el.dataset.more;
+    B.filterMore[k] = !B.filterMore[k];
+    render();
+  });
   v.querySelectorAll('[data-bregion]').forEach(el => el.onclick = () => { B.region = el.dataset.bregion; B.pg = 1; render(); });
   v.querySelectorAll('[data-bscrape]').forEach(el => el.onclick = () => { B.scrape = el.dataset.bscrape; B.pg = 1; render(); });
   v.querySelectorAll('[data-bletter]').forEach(el => el.onclick = () => {

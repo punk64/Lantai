@@ -436,6 +436,8 @@ select.inp{appearance:none;background-image:linear-gradient(45deg,transparent 50
   color:var(--tx-2);transition:.14s;user-select:none;display:inline-flex;align-items:center;gap:6px}
 .chip:hover{border-color:var(--line-3);color:var(--tx)}
 .chip.on{background:var(--acc-bg);border-color:var(--acc);color:var(--acc-2)}
+.chip.more{background:transparent;border-color:var(--acc);color:var(--acc-2)}
+.chip.more:hover{background:var(--acc-bg);border-color:var(--acc-2);color:var(--acc-2)}
 .chip.lock{background:rgba(176,64,44,.1);border-color:rgba(176,64,44,.4);color:var(--cinnabar);cursor:default}
 html[data-theme=dark] .chip.lock{color:#d4715c}
 input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:20px;background:transparent;cursor:pointer}

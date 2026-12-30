@@ -78,6 +78,7 @@ class LantaiReadingQueryDao(
           deviceId = record.deviceId.orEmpty(),
           deviceName = record.deviceName.orEmpty(),
           client = record.client.orEmpty(),
+          mode = record.mode ?: "read",
         )
       }
   }
@@ -123,4 +124,5 @@ data class LantaiSessionRow(
   val deviceId: String,
   val deviceName: String,
   val client: String,
+  val mode: String = "read",
 )

@@ -1969,6 +1969,7 @@ function loadGroups(B) {
 
 function deleteLibrary(id) {
   const l = lib(id);
+  if (l && l.type === 'ONLINE') return toast(L.t('在线库由兰台托管，删除请走「书架 → 移出书架」'), 'err');
   openModal({
     title: L.t('删除书库'), width: 460,
     body: '<div class="note red">' + L.t('删除「') + esc(l ? l.name : id) + L.t('」的书库记录与索引。磁盘上的原始文件不会被删除，可重新建库扫描回来。') + '</div>' +
@@ -3121,38 +3122,30 @@ function renderBulkDiff(res, dryRun, sel, onCommit) {
   if (commit) commit.onclick = onCommit || (() => bulkSubmit(false));
 }
 
+function libCard(l) {
+  const online = l.type === 'ONLINE';
+  return '<div class="card libcard">' +
+    '<div class="card-h"><h3>' + esc(l.name) + '</h3><span class="badge ' + (online ? 'gold' : 'moss') + '">' + (TYPE_CN[l.type] || l.type) + '</span>' +
+    '<div class="r"><span class="mini">' + esc(MEDIA_CN[l.mediaType] || l.mediaType || '') + '</span></div></div>' +
+    '<div class="libstats" data-libstat="' + l.id + '">' +
+    '<div><b>' + L.t('统计中…') + '</b><span class="mini">' + L.t('系列') + '</span></div>' +
+    '<div><b>' + L.t('统计中…') + '</b><span class="mini">' + (online ? L.t('话') : L.t('册')) + '</span></div>' +
+    '<div><b>' + L.t('统计中…') + '</b><span class="mini">' + L.t('体积') + '</span></div></div>' +
+    '<div class="libkv"><span class="libkv-l">' + L.t('根目录') + '</span><span class="libkv-v mono mini" title="' + esc(l.root || '') + '">' + esc(l.root || '—') + '</span></div>' +
+    (l.unavailable ? '<div class="note red" style="font-size:11.5px;margin-top:8px">' + L.t('根目录不可访问，扫描会失败。') + '</div>' : '') +
+    (online ? '<div class="note red" style="font-size:11.5px;margin-top:8px">' + ico('shield') + L.t(' 在线库不支持扫描与文件整理') + '</div>' : '') +
+    '<div class="libacts">' +
+    (online
+      ? '<button class="btn sm pri" data-go="/online">' + ico('globe') + L.t('书架管理') + '</button>'
+      : '<button class="btn sm pri" data-act="scanlib" data-id="' + l.id + '">' + ico('sync') + L.t('扫描') + '</button>') +
+    '<button class="btn sm" data-go="/browse/' + l.id + '">' + L.t('浏览此库 →') + '</button>' +
+    '<button class="btn sm" data-editlib="' + l.id + '">' + ico('edit') + L.t('编辑') + '</button>' +
+    (isAdmin() ? '<button class="btn sm danger" data-dellib="' + l.id + '">' + ico('trash') + L.t('删除') + '</button>' : '') +
+    '</div></div>';
+}
 function renderLibs(v) {
   const B = S.browse, F = onlineContentReady() ? (B.libFilter || 'all') : 'all';
   const showLocal = F !== 'online', showOnline = F !== 'local' && onlineContentReady();
-  const libCard = l => {
-    const ss = SERIES.filter(s => s.lib === l.id);
-    const bs = BOOKS.filter(b => { const s = series(b.s); return !!s && s.lib === l.id; });
-    const online = l.type === 'ONLINE';
-    const stats = [
-      [L.t('系列'), ss.length],
-      [online ? L.t('话') : L.t('册'), online ? num(ss.reduce((a, s) => a + (s.chapters || 0), 0)) : bs.length],
-      [L.t('体积'), bytes(bs.reduce((a, b) => a + b.size, 0))]
-    ];
-    return '<div class="card libcard">' +
-      '<div class="card-h"><h3>' + esc(l.name) + '</h3><span class="badge ' + (online ? 'gold' : 'moss') + '">' + (TYPE_CN[l.type] || l.type) + '</span>' +
-      '<div class="r"><span class="mini">' + esc(MEDIA_CN[l.mediaType] || l.mediaType || '') + '</span></div></div>' +
-      '<div class="libstats">' + stats.map(x => '<div><b>' + x[1] + '</b><span class="mini">' + x[0] + '</span></div>').join('') + '</div>' +
-      '<div class="libkv"><span class="libkv-l">' + L.t('根目录') + '</span><span class="libkv-v mono mini" title="' + esc(l.root || '') + '">' + esc(l.root || '—') + '</span></div>' +
-      '<div class="libkv"><span class="libkv-l">' + L.t('扫描') + '</span><span class="libkv-v mini">' + esc(INTERVAL_CN[l.interval] || l.interval || '—') + '</span></div>' +
-      '<div class="libkv"><span class="libkv-l">' + L.t('格式') + '</span><div class="chips libfmt">' +
-      Object.keys(l.scan).map(k => '<span class="chip' + (l.scan[k] ? ' on' : '') + '" style="padding:2px 8px;font-size:11px;cursor:default">' + (SCAN_CN[k] || k) + '</span>').join('') + '</div></div>' +
-      (online ? '<div class="note red" style="font-size:11.5px;margin-top:8px">' + ico('shield') + L.t(' 在线库不支持扫描与文件整理') + '</div>' : '') +
-      '<div class="libacts">' +
-      (online
-        ? '<button class="btn sm" data-go="/online">' + ico('globe') + L.t('书架管理') + '</button>'
-        : '<button class="btn sm" data-act="scanlib" data-id="' + l.id + '">' + ico('sync') + L.t('扫描') + '</button>' +
-          '<button class="btn sm" data-act="scrapelib" data-id="' + l.id + '">' + ico('wand') + L.t('刮削') + '</button>' +
-          '<button class="btn sm" data-editlib="' + l.id + '">' + ico('edit') + L.t('编辑') + '</button>') +
-      '<button class="btn sm" data-go="/browse/' + l.id + "\">" + L.t("浏览此库 →") + '</button>' +
-      (online ? '' : '<button class="btn sm" data-emptytb="' + l.id + '">' + ico('trash') + L.t('清空回收站') + '</button>') +
-      (isAdmin() ? '<button class="btn sm danger" data-dellib="' + l.id + '">' + ico('trash') + L.t('删除书库') + '</button>' : '') +
-      '</div></div>';
-  };
   const cards = (showLocal ? LIBS.filter(l => l.type !== 'ONLINE').map(libCard) : [])
     .concat(showOnline ? LIBS.filter(l => l.type === 'ONLINE').map(libCard) : []);
   v.innerHTML = '<div class="ph"><div><h1>' + L.t('书库设置') + '</h1><div class="sub">' + L.t('管理书库根目录与扫描规则；浏览书籍请回 ') + '<a data-go="/browse">' + L.t('书库') + '</a></div></div>' +
@@ -3161,8 +3154,10 @@ function renderLibs(v) {
     [['all', L.t('全部')], ['local', L.t('本地库')]].concat(onlineContentReady() ? [['online', L.t('在线库')]] : []).map(x =>
       '<button class="' + (F === x[0] ? 'on' : '') + '" data-libfilter="' + x[0] + '">' + x[1] + '</button>').join('') + '</div>' +
     '<span class="mini" style="margin-left:auto">' + LIBS.filter(l => l.type !== 'ONLINE').length + " " + L.t("本地库") + (onlineContentReady() ? L.t(' · ') + LIBS.filter(l => l.type === 'ONLINE').length + L.t(' 在线库') : '') + '</span></div>' +
-    '<div class="grid g-3 libgrid">' + cards.join('') + '</div>';
+    '<div class="grid g-2 libgrid">' + cards.join('') + '</div>';
   v.querySelectorAll('[data-libfilter]').forEach(el => el.onclick = () => { B.libFilter = el.dataset.libfilter; render(); });
+  paintLibStats();
+  if (libStats === null || Date.now() - libStatsAt > LIB_STATS_TTL) loadLibStats(true);
   wire(v);
 }
 
@@ -5051,19 +5046,12 @@ let annAll = { busy: false, done: false };
 function loadAllAnnots() {
   if (annAll.busy || annAll.done || !window.LantaiRuntime) return;
   annAll.busy = true;
-  const queue = Object.keys(PROGRESS).filter(id => book(id));
-  const out = [];
-  const drain = () => {
-    if (!queue.length) return Promise.resolve();
-    const batch = queue.splice(0, 8);
-    return Promise.all(batch.map(id => LantaiRuntime.request('api/lantai/v1/annotations?bookId=' + id).then(l => (l || []).map(mapAnnot)).catch(() => [])))
-      .then(lists => { lists.forEach(l => { for (let i = 0; i < l.length; i++) out.push(l[i]); }); return drain(); });
-  };
-  drain().then(() => {
-    ANNOTATIONS.length = 0;
-    out.forEach(a => ANNOTATIONS.push(a));
-    annAll.done = true;
-  }).catch(() => { }).then(() => { annAll.busy = false; if (S.route === '/annotations') render(); renderNav(); });
+  LantaiRuntime.request('api/lantai/v1/annotations')
+    .then(l => {
+      ANNOTATIONS.length = 0;
+      (l || []).forEach(a => ANNOTATIONS.push(mapAnnot(a)));
+      annAll.done = true;
+    }).catch(() => { }).then(() => { annAll.busy = false; if (S.route === '/annotations') render(); renderNav(); });
 }
 function delAnn(id) {
   if (!window.LantaiRuntime) return toast(L.t('后端不可用'), 'err');
@@ -5971,9 +5959,10 @@ Routes.annotations = (v) => {
     kpi(L.t('涉及书'), Object.keys(byBook).length, L.t('本'), true) +
     kpi(L.t('带笔记'), ANNOTATIONS.filter(a => a.note).length, L.t('条'), true) + '</div>' +
     (Object.keys(byBook).length ? Object.keys(byBook).map(bid => {
-      const b = book(bid), s = seriesOf(b);
-      return '<div class="card" style="margin-bottom:16px"><div class="card-h"><h3>' + esc(s.t) + ' · ' + esc(b.name) + '</h3>' +
-        '<span class="badge">' + byBook[bid].length + L.t(' 条') + '</span><div class="r"><button class="btn sm" data-read="' + bid + '">' + ico('play') + L.t('在阅读器打开') + '</button></div></div>' +
+      const b = book(bid), s = b ? seriesOf(b) : null;
+      const title = b ? esc(s.t) + ' · ' + esc(b.name) : L.t('服务端已无此书');
+      return '<div class="card" style="margin-bottom:16px"><div class="card-h"><h3>' + title + '</h3>' +
+        '<span class="badge">' + byBook[bid].length + L.t(' 条') + '</span><div class="r">' + (b ? '<button class="btn sm" data-read="' + bid + '">' + ico('play') + L.t('在阅读器打开') + '</button>' : '') + '</div></div>' +
         '<div class="grid g-2">' + byBook[bid].map(annCard).join('') + '</div></div>';
     }).join('') : '<div class="empty"><svg><use href="#i-marker"/></svg><h4>' + L.t('还没有批注') + '</h4><p>' + L.t('打开 EPUB 或 TXT，选中一段文字即可。') + '</p></div>') +
     '<div class="note gold">' + L.t('批注锚定在原文位置，改变字号或分页后仍能定位。') + '</div>';
@@ -7075,7 +7064,7 @@ function libCfgSet(l, key, on) {
   else if (key === 'scanOnStartup') l.onStartup = on;
   else l[key] = on;
 }
-const STAB2 = [['libraries', 'set.libraries'], ['tokens', 'set.tokens'], ['heartbeat', 'set.heartbeat'], ['appearance', 'set.appearance'], ['cache', 'set.cache'], ['backup', 'set.backup'], ['system', 'set.system'], ['upgrade', 'set.upgrade']];
+const STAB2 = [['libraries', 'set.libraries'], ['tokens', 'set.tokens'], ['heartbeat', 'set.heartbeat'], ['appearance', 'set.appearance'], ['cache', 'set.cache'], ['backup', 'set.backup'], ['organize', '整理'], ['system', 'set.system'], ['upgrade', 'set.upgrade']];
 const ROLES = ['ADMIN', 'PAGE_STREAMING', 'FILE_DOWNLOAD', 'KOBO_SYNC', 'KOREADER_SYNC'];
 const ROLE_DESC = { ADMIN: L.t('书库、用户、设置、刮削与在线书架'), PAGE_STREAMING: L.t('查看页图与阅读器资源（阅读必需）'), FILE_DOWNLOAD: L.t('下载书籍原文件'), KOBO_SYNC: L.t('Kobo 设备同步'), KOREADER_SYNC: L.t('KOReader 同步') };
 const TOKEN_SCOPES_DEFAULT = [
@@ -7099,6 +7088,8 @@ Routes.settings = (v, seg) => {
   if (t === 'libraries') {
     if (!onlineSubs && !subsBusy && !subsErr && window.LantaiRuntime) loadSubsInfo();
     B.innerHTML = stLibraries();
+    paintLibStats();
+    if (libStats === null || Date.now() - libStatsAt > LIB_STATS_TTL) loadLibStats(true);
   }
   if (t === 'tokens') {
     if (!apiTokens && !apiTokensBusy) loadTokens();
@@ -7108,6 +7099,7 @@ Routes.settings = (v, seg) => {
   if (t === 'heartbeat') B.innerHTML = stHeartbeat();
   if (t === 'appearance') B.innerHTML = stAppearance();
   if (t === 'cache') B.innerHTML = stCache();
+  if (t === 'organize') { B.innerHTML = stOrganize(); wireOrganize(B); }
   if (t === 'backup') { B.innerHTML = stBackup(); wireBackup(B); }
   if (t === 'system') B.innerHTML = stSystem();
   if (t === 'upgrade') { B.innerHTML = stUpgrade(); wireUpgrade(B); }
@@ -8278,6 +8270,7 @@ function pollCurrentPage() {
   const before = pageFingerprint();
   return Promise.all(jobs).catch(() => {}).then(() => {
     if (pageFingerprint() === before) return;
+    if ((orgEdit || orgNew.for) && S.route.indexOf('/settings') === 0 && S.settingsTab === 'organize') return;
     window.__lantaiKeepScroll = true;
     render();
   });
@@ -8652,24 +8645,6 @@ function wireSt(B, t) {
     }
     render();
   });
-  const dl = B.querySelector('[data-del-lib]'); if (dl) dl.onclick = () => {
-    const l = lib(dl.dataset.delLib);
-    if (l.type === 'ONLINE') return toast(L.t('在线库由兰台托管，删除请走「书架 → 移出书架」'), 'err');
-    openModal({
-      title: L.t('删除库？'), width: 440,
-      body: '<div class="note red">' + L.t('删除 ') + '<b>' + esc(l.name) + '</b>' + L.t(' 只解除服务端与目录的关联，不动文件。') + '</div>',
-      foot: '<button class="btn" data-x>' + L.t('取消') + '</button><button class="btn danger" data-ok>' + L.t('确认删除') + '</button>',
-      after() {
-        $('#modal [data-x]').onclick = closeModal;
-        $('#modal [data-ok]').onclick = () => {
-          closeModal();
-          LantaiRuntime.request('api/v1/libraries/' + l.id, { method: 'DELETE' })
-            .then(() => libReload(L.t('已删除 ') + l.name, true))
-            .catch(e => toast(L.t('删除失败：') + onlineErrText(e), 'err'));
-        };
-      }
-    });
-  };
 }
 function libPatch(id, body) {
   return LantaiRuntime.request('api/v1/libraries/' + id, { method: 'PATCH', body: body });
@@ -8747,19 +8722,18 @@ function loadLibStats(silent) {
       if (!silent && String(S.route).indexOf('/settings') === 0 && S.settingsTab === 'libraries') render();
     });
 }
-function libStatText(s) {
-  return s ? num(s.seriesCount) + L.t(' 系列 · ') + num(s.bookCount) + L.t(' 册 · ') + bytes(s.totalBytes) : L.t('统计中…');
-}
 function paintLibStats() {
   if (!libStats) return;
   $$('[data-libstat]').forEach(el => {
     const s = libStats[el.dataset.libstat];
-    if (s) el.textContent = libStatText(s);
+    if (!s) return;
+    const b = el.querySelectorAll('.libstats b');
+    if (b.length >= 3) {
+      b[0].textContent = num(s.seriesCount);
+      b[1].textContent = num(s.bookCount);
+      b[2].textContent = bytes(s.totalBytes);
+    }
   });
-}
-function libStatOf(id) {
-  if (libStats === null || Date.now() - libStatsAt > LIB_STATS_TTL) loadLibStats();
-  return (libStats && libStats[id]) || null;
 }
 function stPerfCard() {
   const G = sysSettings;
@@ -8776,36 +8750,7 @@ function stLibraries() {
   const onlineLib = LIBS.find(l => l.type === 'ONLINE');
   const localLibs = LIBS.filter(l => l.type !== 'ONLINE');
   return stPerfCard() + (onlineLib ? stOnlineLibCard(onlineLib) : '') +
-    '<div class="grid g-2" style="margin-bottom:18px">' + localLibs.map(l => {
-    const online = l.type === 'ONLINE', dis = online ? ' disabled' : '';
-    const st = libStatOf(l.id);
-    return '<div class="card"><div class="card-h"><h3>' + esc(l.name) + '</h3>' +
-      '<div class="r"><span class="badge ' + (online ? 'gold' : 'moss') + '">' + (TYPE_CN[l.type] || l.type) + '</span></div></div>' +
-      '<div class="mono mini" style="word-break:break-all;margin-bottom:12px">' + esc(l.root || '—') + '</div>' +
-      (l.unavailable ? '<div class="note red" style="margin-bottom:10px">' + L.t('根目录不可访问，扫描会失败。') + '</div>' : '') +
-      '<div class="field"><label>' + L.t('扫描间隔') + '</label><div class="seg">' + LIB_INTERVALS.map(m =>
-        '<button class="' + (l.interval === m ? 'on' : '') + '" data-seg="interval=' + m + '" data-lib="' + l.id + '"' + dis + '>' + (INTERVAL_CN[m] || m) + '</button>').join('') + '</div></div>' +
-      '<div class="field"><label>' + L.t('入库格式') + '</label>' +
-      ['cbx', 'pdf', 'epub', 'txt'].map(k => swRow2(SCAN_CN[k], 'scan.' + l.id + '.' + k, !!l.scan[k], online)).join('') + '</div>' +
-      '<div class="field"><label>' + L.t('扫描行为') + '</label>' +
-      swRow2(L.t('计算文件哈希'), 'libperf.' + l.id + '.hashFiles', l.hashFiles !== false, online) +
-      swRow2(L.t('计算页面哈希'), 'libperf.' + l.id + '.hashPages', !!l.hashPages, online) +
-      swRow2(L.t('计算 Kobo 哈希'), 'libperf.' + l.id + '.hashKoreader', !!l.hashKoreader, online) +
-      swRow2(L.t('分析图片尺寸'), 'libperf.' + l.id + '.analyzeDimensions', l.analyzeDimensions !== false, online) +
-      swRow2(L.t('修正错误扩展名'), 'libperf.' + l.id + '.repairExtensions', !!l.repairExt, online) +
-      swRow2(L.t('自动转 CBZ'), 'libperf.' + l.id + '.convertToCbz', !!l.convertCbz, online) +
-      '<div class="mini" style="margin-top:-2px">' + L.t('文件哈希用于去重与判断文件是否变更；页面哈希与 Kobo 哈希按册派生任务，库大时先把任务中心并发调高。单册目录与排除目录在「编辑」里改。') + '</div></div>' +
-      '<div class="hr"></div>' +
-      '<div class="rowflex" style="gap:8px;flex-wrap:wrap"><button class="btn sm' + dis + '" data-act="scanlib" data-id="' + l.id + '"' + dis + '>' + ico('sync') + L.t('立即扫描') + '</button>' +
-      '<button class="btn sm ghost' + dis + '" data-act="analyzelib" data-id="' + l.id + '"' + dis + '>' + ico('chart') + L.t('分析') + '</button>' +
-      '<button class="btn sm ghost' + dis + '" data-act="metarefresh" data-id="' + l.id + '"' + dis + '>' + ico('file') + L.t('刷新元数据') + '</button>' +
-      '<button class="btn sm ghost' + dis + '" data-act="scrapelib" data-id="' + l.id + '"' + dis + '>' + ico('wand') + L.t('刮削整库') + '</button>' +
-      '<button class="btn sm ghost" data-editlib="' + l.id + '">' + ico('edit') + L.t('编辑') + '</button>' +
-      '<button class="btn sm danger" data-del-lib="' + l.id + '">' + ico('trash') + L.t('删除') + '</button></div>' +
-      '<div class="mini" style="margin-top:9px"><span data-libstat="' + l.id + '">' + libStatText(st) + '</span></div>' +
-      (online ? '<div class="note red" style="margin-top:11px">' + L.t('在线库没有真实文件，扫描与格式开关固定关闭且不可修改。') + '</div>' : '') +
-      '</div>';
-    }).join('') + '</div>' +
+    '<div class="grid g-2 libgrid" style="margin-bottom:18px">' + localLibs.map(libCard).join('') + '</div>' +
     '<div class="card"><div class="card-h"><h3>' + ico('plus') + L.t(' 新建库') + '</h3></div>' +
     '<div class="row2">' +
     '<div class="field"><label>' + L.t('名称') + '</label><input class="inp" id="nlName" placeholder="' + L.t('新库') + '"></div>' +
@@ -9187,6 +9132,407 @@ function historyModal(page) {
         .catch(e => { const box = $('#histBody'); if (box) box.innerHTML = '<div class="mini" style="padding:14px 0">' + L.t('读取失败：') + esc(onlineErrText(e)) + '</div>'; });
     }
   });
+}
+
+const ORG_FIELD_LABEL = { GENRE: '类型', YEAR: '年份', SERIES: '系列', AUTHOR: '作者', PUBLISHER: '出版社', LANGUAGE: '语言', REGION: '地区' };
+const ORG_STATE_LABEL = { PENDING: '排队中', RUNNING: '整理中', SUCCEEDED: '已完成', FAILED: '失败' };
+let orgRules = null, orgRulesErr = '', orgRulesBusy = false;
+let orgJobs = null, orgJobsErr = '', orgJobsBusy = false, orgJobPoll = null;
+let orgEdit = null, orgEditBusy = false;
+let orgPreview = null, orgPreviewBusy = false, orgPreviewErr = '';
+let orgForm = { source: '', target: '', rule: '', del: false };
+let orgNew = { for: null, name: '', root: '', busy: false, err: '' };
+let orgBusy = false, orgErr = '';
+
+function orgFieldOptions(v) {
+  return Object.keys(ORG_FIELD_LABEL).map(k => '<option value="' + k + '"' + (k === v ? ' selected' : '') + '>' + L.t(ORG_FIELD_LABEL[k]) + '</option>').join('');
+}
+function orgLayerText(layers) {
+  return (layers || []).map(x => L.t(ORG_FIELD_LABEL[x.field] || x.field)).join(' → ');
+}
+function orgLayerChips(layers) {
+  return '<span class="org-chips">' + (layers || []).map((x, i) =>
+    (i ? '<span class="org-chip-sep">›</span>' : '') +
+    '<span class="org-chip">' + esc(L.t(ORG_FIELD_LABEL[x.field] || x.field)) + '</span>').join('') + '</span>';
+}
+function orgMappingsText(m) {
+  return Object.keys(m || {}).map(k => k + '=' + m[k]).join('；');
+}
+function orgParseMappings(text) {
+  const out = {};
+  String(text || '').split(/[;；\n]/).forEach(part => {
+    const i = part.indexOf('=');
+    if (i <= 0) return;
+    const k = part.slice(0, i).trim(), v = part.slice(i + 1).trim();
+    if (k && v) out[k] = v;
+  });
+  return out;
+}
+function orgRuleName(id) {
+  const r = (orgRules || []).find(x => x.id === id);
+  return r ? r.name : id;
+}
+function orgJobsKey() {
+  return (orgJobs || []).map(j => j.id + ':' + j.state + ':' + j.processed + ':' + j.failed).join('|');
+}
+function orgJobsActive() {
+  return (orgJobs || []).some(j => j.state === 'PENDING' || j.state === 'RUNNING');
+}
+function startOrgPoll() {
+  if (orgJobPoll) return;
+  orgJobPoll = setInterval(() => {
+    if (!orgJobsActive()) { clearInterval(orgJobPoll); orgJobPoll = null; return; }
+    loadOrgJobs(true);
+  }, 1500);
+}
+function loadOrgRules(silent) {
+  if (orgRulesBusy || !window.LantaiRuntime) return;
+  orgRulesBusy = true;
+  LantaiRuntime.request('api/lantai/v1/organize/rules')
+    .then(d => {
+      orgRules = d || [];
+      orgRulesErr = '';
+      if (!orgForm.rule && orgRules.length) orgForm.rule = orgRules[0].id;
+    })
+    .catch(e => { orgRulesErr = onlineErrText(e); })
+    .then(() => { orgRulesBusy = false; if (!silent && S.route.indexOf('/settings') === 0 && S.settingsTab === 'organize') render(); });
+}
+function loadOrgJobs(silent) {
+  if (orgJobsBusy || !window.LantaiRuntime) return;
+  orgJobsBusy = true;
+  const before = orgJobsKey();
+  LantaiRuntime.request('api/lantai/v1/organize/jobs')
+    .then(d => {
+      orgJobs = d || [];
+      orgJobsErr = '';
+      if (orgJobsActive()) startOrgPoll();
+    })
+    .catch(e => { orgJobsErr = onlineErrText(e); })
+    .then(() => {
+      orgJobsBusy = false;
+      if (orgJobsKey() !== before && S.route.indexOf('/settings') === 0 && S.settingsTab === 'organize' && !orgEdit && !orgNew.for) render();
+    });
+}
+function orgRulesCard() {
+  const loading = orgRules === null;
+  const rows = orgRules || [];
+  return '<div class="card" style="margin-bottom:14px"><div class="card-h"><h3>' + ico('layers') + L.t(' 整理规则') + '</h3>' +
+    '<div class="r"><button class="btn sm pri" data-orgnew>' + ico('plus') + L.t('新建规则') + '</button></div></div>' +
+    (loading
+      ? (orgRulesErr ? '<div class="note red">' + esc(orgRulesErr) + '</div>' : '<div class="empty" style="padding:18px 0"><div class="spinner" style="margin:0 auto 8px"></div><div class="mini">' + L.t('正在读取整理规则…') + '</div></div>')
+      : rows.length
+        ? '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>' + L.t('名称') + '</th><th>' + L.t('目录层级') + '</th><th></th></tr></thead><tbody>' +
+          rows.map(r => '<tr><td><span class="org-rule-name">' + esc(r.name) + '</span>' + (r.preset ? ' <span class="badge gold">' + L.t('预设') + '</span>' : '') + '</td>' +
+            '<td>' + orgLayerChips(r.layers) + '</td>' +
+            '<td style="text-align:right;white-space:nowrap"><button class="btn xs" data-orgedit="' + esc(r.id) + '">' + ico('edit') + L.t('编辑') + '</button> ' +
+            '<button class="btn xs danger" data-orgdelrule="' + esc(r.id) + '">' + ico('trash') + L.t('删除') + '</button></td></tr>').join('') +
+          '</tbody></table></div>'
+        : '<div class="note">' + L.t('还没有规则。') + '</div>') +
+    '</div>';
+}
+function orgLayerRowHtml(layer, i, total) {
+  return '<div class="rowflex" style="gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap" data-orglayer="' + i + '">' +
+    '<select class="inp" data-orgf="field" style="width:110px">' + orgFieldOptions(layer.field) + '</select>' +
+    '<input class="inp" data-orgf="fallback" style="width:130px" placeholder="' + L.t('兜底值') + '" value="' + esc(layer.fallback || '') + '">' +
+    '<input class="inp" data-orgf="mappings" style="flex:1;min-width:180px" placeholder="' + L.t('映射，原值=新值，多个用分号分隔') + '" value="' + esc(orgMappingsText(layer.mappings)) + '">' +
+    '<button class="btn xs" data-orgup="' + i + '"' + (i === 0 ? ' disabled' : '') + '>' + L.t('上移') + '</button>' +
+    '<button class="btn xs" data-orgdown="' + i + '"' + (i >= total - 1 ? ' disabled' : '') + '>' + L.t('下移') + '</button>' +
+    '<button class="btn xs danger" data-orglayerdel="' + i + '">' + ico('trash') + '</button>' +
+    '</div>';
+}
+function orgRuleEditorHtml() {
+  const e = orgEdit;
+  const layers = e.layers || [];
+  return '<div class="card" style="margin-bottom:14px"><div class="card-h"><h3>' + ico('edit') + ' ' + (e.id ? L.t('编辑规则') : L.t('新建规则')) + '</h3></div>' +
+    '<div class="field"><label>' + L.t('规则名称') + '</label><input class="inp" id="orgRuleName" value="' + esc(e.name || '') + '" placeholder="' + L.t('例如：类型-年份') + '"></div>' +
+    '<div class="mini" style="margin:12px 0 6px">' + L.t('目录层级（从外到内）：每条一层，取对应元数据字段生成目录名；取不到时用兜底值') + '</div>' +
+    layers.map((l, i) => orgLayerRowHtml(l, i, layers.length)).join('') +
+    '<div class="rowflex" style="gap:8px;margin-top:8px;flex-wrap:wrap">' +
+    '<button class="btn sm" data-orgaddlayer>' + ico('plus') + L.t('添加层级') + '</button>' +
+    '<button class="btn sm pri" data-orgsave' + (orgEditBusy ? ' disabled' : '') + '>' + ico('check') + L.t('保存规则') + '</button>' +
+    '<button class="btn sm ghost" data-orgcancel>' + L.t('取消') + '</button>' +
+    (e.error ? '<span class="mini" style="color:var(--bad)">' + esc(e.error) + '</span>' : '') +
+    '</div></div>';
+}
+function orgPreviewHtml() {
+  const p = orgPreview;
+  const rows = (p.entries || []).slice(0, 200);
+  return '<div style="margin-top:12px"><div class="mini">' + L.t('计划整理 ') + num(p.total) + L.t(' 本，规则：') + esc(p.ruleName || '') + L.t('，展示前 ') + rows.length + L.t(' 条') + '</div>' +
+    (rows.length
+      ? '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>' + L.t('目标路径') + '</th><th>' + L.t('系列') + '</th><th>' + L.t('方式') + '</th></tr></thead><tbody>' +
+        rows.map(e => '<tr><td class="mono mini">' + esc(e.relativePath) + (e.conflict ? ' <span class="badge warn">' + L.t('重名') + '</span>' : '') + '</td>' +
+          '<td class="mini">' + esc(e.seriesName || '—') + '</td>' +
+          '<td class="mini">' + (e.mode === 'HARDLINK' ? L.t('硬链接') : L.t('复制')) + '</td></tr>').join('') +
+        '</tbody></table></div>'
+      : '<div class="note">' + L.t('没有可整理的书。') + '</div>') +
+    '</div>';
+}
+function orgExecCard() {
+  const libs = LIBS.filter(l => l.type === 'LOCAL');
+  const rules = orgRules || [];
+  const validId = id => libs.some(l => l.id === id);
+  if (!libs.length) {
+    orgForm.source = '__new__';
+    orgForm.target = '__new__';
+    if (!orgNew.for) orgNew.for = 'source';
+  } else {
+    if (orgForm.source !== '__new__' && !validId(orgForm.source)) orgForm.source = libs[0].id;
+    if (orgForm.target !== '__new__' && (!validId(orgForm.target) || orgForm.target === orgForm.source)) orgForm.target = (libs.find(l => l.id !== orgForm.source) || libs[0]).id;
+  }
+  if (!rules.some(r => r.id === orgForm.rule)) orgForm.rule = rules.length ? rules[0].id : '';
+  const opt = (list, cur, label) => list.map(x => '<option value="' + esc(x.id) + '"' + (x.id === cur ? ' selected' : '') + '>' + esc(label ? label(x) : x.name) + '</option>').join('');
+  const libOpt = cur => opt(libs, cur) + '<option value="__new__"' + (cur === '__new__' ? ' selected' : '') + '>＋ ' + L.t('新建库（选择路径）') + '</option>';
+  const busy = orgBusy || orgPreviewBusy;
+  const field = (side, title, icon) =>
+    '<div class="field org-field">' +
+    '<label>' + ico(icon) + ' ' + L.t(title) + '</label>' +
+    '<select class="inp" data-orgsel="' + side + '">' + libOpt(orgForm[side]) + '</select>' +
+    '</div>';
+  return '<div class="card org-card" style="margin-bottom:14px">' +
+    '<div class="card-h"><h3>' + ico('wand') + L.t(' 整理执行') + '</h3>' +
+    '<div class="r"><span class="badge gold">' + L.t('按元数据归档') + '</span></div></div>' +
+    '<div class="org-steps">' +
+    '<span class="org-step"><b>1</b>' + L.t('选待整理库') + '</span><span class="org-step-sep">›</span>' +
+    '<span class="org-step"><b>2</b>' + L.t('选规则与输出库') + '</span><span class="org-step-sep">›</span>' +
+    '<span class="org-step"><b>3</b>' + L.t('预览并执行') + '</span>' +
+    '</div>' +
+    '<div class="org-grid">' +
+    field('source', '待整理库（来源）', 'dl') +
+    field('target', '输出库（目标）', 'folder') +
+    '<div class="field org-field"><label>' + ico('layers') + ' ' + L.t('整理规则') + '</label>' +
+    '<select class="inp" data-orgsel="rule">' + opt(rules, orgForm.rule, r => r.name) + '</select></div>' +
+    '</div>' +
+    (orgNew.for ? orgNewPanelHtml(orgNew.for) : '') +
+    '<label class="org-delbox"><input type="checkbox" data-orgdel' + (orgForm.del ? ' checked' : '') + '>' +
+    '<span class="org-delbox-t">' + L.t('成功后删除源文件') + '</span>' +
+    '<span class="mini">' + L.t('同盘硬链接不额外占空间；跨盘复制后再删源') + '</span></label>' +
+    '<div class="org-actions">' +
+    '<div class="rowflex" style="gap:8px;flex-wrap:wrap">' +
+    '<button class="btn sm" data-orgpreview' + (busy ? ' disabled' : '') + '>' + ico('search') + L.t('预览') + '</button>' +
+    '<button class="btn sm pri" data-orgstart' + (busy || !rules.length ? ' disabled' : '') + '>' + ico('play') + L.t('开始整理') + '</button>' +
+    '</div>' +
+    '<div class="mini org-tip">' + L.t('输出库需为空库或已标记为整理目标，首次整理会自动标记。执行在后台任务队列中逐个处理，可离开本页。') + '</div>' +
+    '</div>' +
+    (orgErr ? '<div class="note red" style="margin-top:10px">' + esc(orgErr) + '</div>' : '') +
+    (orgPreviewErr ? '<div class="note red" style="margin-top:10px">' + esc(orgPreviewErr) + '</div>' : '') +
+    (orgPreview ? orgPreviewHtml() : '') +
+    '</div>';
+}
+function orgNewPanelHtml(side) {
+  return '<div class="org-newlib">' +
+    '<div class="org-newlib-h">' + ico('plus') + L.t('新建库：填写名称并选择一个本机目录作为根目录') + '</div>' +
+    '<div class="org-newlib-form">' +
+    '<div class="field"><label>' + L.t('库名') + '</label><input class="inp" data-orgnewname value="' + esc(orgNew.name || '') + '" placeholder="' + L.t('例如：整理后书库') + '"></div>' +
+    '<div class="field"><label>' + L.t('根目录') + '</label><div class="rowflex" style="gap:8px">' +
+    '<input class="inp mono org-newlib-root" id="orgNewRoot_' + side + '" data-orgnewroot value="' + esc(orgNew.root || '') + '" placeholder="D:/.../library">' +
+    '<button class="btn" data-orgbrowse="' + side + '">' + ico('folder') + L.t('浏览') + '</button></div></div>' +
+    '</div>' +
+    '<div id="orgNewFs_' + side + '"></div>' +
+    (orgNew.err ? '<div class="mini" style="color:var(--bad);margin:8px 0">' + esc(orgNew.err) + '</div>' : '') +
+    '<div class="rowflex org-newlib-acts">' +
+    '<button class="btn pri" data-orgcreatelib data-orgside="' + side + '"' + (orgNew.busy ? ' disabled' : '') + '>' + ico('check') + L.t('创建并选用') + '</button>' +
+    '<button class="btn ghost" data-orgcancelnew>' + L.t('取消') + '</button>' +
+    '</div></div>';
+}
+function orgJobsHtml() {
+  if (!orgJobs || !orgJobs.length) return '';
+  const rows = orgJobs.map(j => {
+    const pct = j.total > 0 ? Math.max(0, Math.min(100, Math.round(j.processed * 100 / j.total))) : (j.state === 'SUCCEEDED' ? 100 : 0);
+    const cls = j.state === 'SUCCEEDED' ? 'ok' : j.state === 'FAILED' ? 'bad' : 'warn';
+    const src = (lib(j.sourceLibraryId) || {}).name || j.sourceLibraryId;
+    const dst = (lib(j.targetLibraryId) || {}).name || j.targetLibraryId;
+    const errs = (j.errors || []).slice(0, 20).map(e => '<div class="mini mono">' + esc(e.sourcePath || e.bookId || '') + ' · ' + esc(e.message || '') + '</div>').join('');
+    return '<div style="padding:12px 0;border-top:1px solid var(--line)">' +
+      '<div class="rowflex" style="justify-content:space-between;gap:10px;flex-wrap:wrap">' +
+      '<div><span class="badge ' + cls + '">' + esc(L.t(ORG_STATE_LABEL[j.state] || j.state)) + '</span> ' +
+      '<span class="mini">' + esc(src) + ' → ' + esc(dst) + L.t(' · 规则 ') + esc(orgRuleName(j.ruleId)) + ' · ' + esc(uStamp(j.createdDate)) + '</span></div>' +
+      '<div class="mini mono">' + num(j.processed) + '/' + num(j.total) + L.t(' 已处理') + (j.failed ? L.t(' · 失败 ') + num(j.failed) : '') + '</div></div>' +
+      '<div class="uprog" style="margin-top:8px"><i style="width:' + pct + '%"></i></div>' +
+      '<div class="mini" style="margin-top:6px">' + L.t('已迁移 ') + num(j.moved) + L.t(' 本') +
+      (j.deleteSource ? L.t('，已删源 ') + num(j.deletedSourceCount) + L.t(' 本') : '') +
+      (j.state === 'PENDING' ? L.t(' · 等待任务队列执行') : j.state === 'RUNNING' ? L.t(' · 正在整理') : '') + '</div>' +
+      (errs ? '<div class="note gold" style="margin-top:8px">' + errs + '</div>' : '') +
+      '</div>';
+  }).join('');
+  return '<div class="card" style="margin-bottom:14px"><div class="card-h"><h3>' + ico('bolt') + L.t(' 整理作业') + '</h3>' +
+    '<div class="r"><button class="btn sm" data-orgrefresh>' + ico('sync') + L.t('刷新') + '</button></div></div>' +
+    rows +
+    (orgJobsErr ? '<div class="note red" style="margin-top:8px">' + esc(orgJobsErr) + '</div>' : '') +
+    '</div>';
+}
+function stOrganize() {
+  if (!isAdmin()) return '<div class="card"><div class="empty" style="padding:28px"><h4>' + L.t('仅管理员可用') + '</h4><p>' + L.t('整理会移动书库文件并改写书籍归属，需要管理员权限。') + '</p></div></div>';
+  if (orgRules === null && !orgRulesBusy && !orgRulesErr) loadOrgRules();
+  if (orgJobs === null && !orgJobsBusy && !orgJobsErr) loadOrgJobs();
+  if (orgJobs && orgJobsActive()) startOrgPoll();
+  return orgRulesCard() + (orgEdit ? orgRuleEditorHtml() : '') + orgExecCard() + orgJobsHtml();
+}
+function orgCollectEditor(B) {
+  if (!orgEdit) return;
+  const nameEl = B.querySelector('#orgRuleName');
+  if (nameEl) orgEdit.name = nameEl.value;
+  const rows = B.querySelectorAll('[data-orglayer]');
+  if (rows.length) {
+    orgEdit.layers = Array.prototype.map.call(rows, row => ({
+      field: row.querySelector('[data-orgf="field"]').value,
+      fallback: row.querySelector('[data-orgf="fallback"]').value,
+      mappings: orgParseMappings(row.querySelector('[data-orgf="mappings"]').value),
+    }));
+  }
+}
+function orgSaveRule(B) {
+  orgCollectEditor(B);
+  const e = orgEdit;
+  if (!e) return;
+  if (!e.name || !e.name.trim()) { e.error = L.t('请填写规则名称'); render(); return; }
+  if (!e.layers || !e.layers.length) { e.error = L.t('至少需要一层'); render(); return; }
+  orgEditBusy = true;
+  render();
+  const body = {
+    name: e.name.trim(),
+    layers: e.layers.map(l => ({ field: l.field, fallback: l.fallback, mappings: l.mappings || {} })),
+  };
+  const req = e.id
+    ? LantaiRuntime.request('api/lantai/v1/organize/rules/' + encodeURIComponent(e.id), { method: 'PUT', body: body })
+    : LantaiRuntime.request('api/lantai/v1/organize/rules', { method: 'POST', body: body });
+  req.then(() => { orgEditBusy = false; orgEdit = null; orgRules = null; loadOrgRules(); toast(L.t('规则已保存'), 'ok'); })
+    .catch(err => { orgEditBusy = false; e.error = onlineErrText(err); render(); });
+}
+function wireOrganize(B) {
+  const q = s => B.querySelectorAll(s);
+  const editWith = fn => { if (orgEdit) orgCollectEditor(B); fn(); render(); };
+  q('[data-orgnew]').forEach(el => el.onclick = () => {
+    orgEdit = { id: null, name: '', layers: [{ field: 'GENRE', fallback: '', mappings: {} }] };
+    render();
+  });
+  q('[data-orgedit]').forEach(el => el.onclick = () => {
+    const r = (orgRules || []).find(x => x.id === el.dataset.orgedit);
+    if (!r) return;
+    orgEdit = { id: r.id, name: r.name, layers: (r.layers || []).map(l => ({ field: l.field, fallback: l.fallback || '', mappings: l.mappings || {} })) };
+    render();
+  });
+  q('[data-orgcancel]').forEach(el => el.onclick = () => { orgEdit = null; render(); });
+  q('[data-orgdelrule]').forEach(el => el.onclick = () => {
+    const id = el.dataset.orgdelrule;
+    const r = (orgRules || []).find(x => x.id === id);
+    askConfirm(L.t('删除规则'), L.t('删除规则 ') + (r ? r.name : '') + L.t('？删除后不影响已整理的文件夹，只影响之后的整理。'), () => {
+      LantaiRuntime.request('api/lantai/v1/organize/rules/' + encodeURIComponent(id), { method: 'DELETE' })
+        .then(() => { toast(L.t('规则已删除'), 'ok'); orgRules = null; loadOrgRules(); })
+        .catch(err => toast(L.t('删除失败：') + onlineErrText(err), 'err'));
+    });
+  });
+  q('[data-orgaddlayer]').forEach(el => el.onclick = () => editWith(() => orgEdit.layers.push({ field: 'GENRE', fallback: '', mappings: {} })));
+  q('[data-orgup]').forEach(el => el.onclick = () => editWith(() => {
+    const i = Number(el.dataset.orgup);
+    if (i <= 0) return;
+    const l = orgEdit.layers;
+    const t = l[i - 1]; l[i - 1] = l[i]; l[i] = t;
+  }));
+  q('[data-orgdown]').forEach(el => el.onclick = () => editWith(() => {
+    const i = Number(el.dataset.orgdown);
+    const l = orgEdit.layers;
+    if (i >= l.length - 1) return;
+    const t = l[i + 1]; l[i + 1] = l[i]; l[i] = t;
+  }));
+  q('[data-orglayerdel]').forEach(el => el.onclick = () => editWith(() => {
+    const i = Number(el.dataset.orglayerdel);
+    if (orgEdit.layers.length <= 1) { orgEdit.error = L.t('至少需要一层'); return; }
+    orgEdit.layers.splice(i, 1);
+  }));
+  q('[data-orgsave]').forEach(el => el.onclick = () => orgSaveRule(B));
+  q('[data-orgsel]').forEach(el => el.onchange = () => {
+    if (orgEdit) orgCollectEditor(B);
+    const side = el.dataset.orgsel;
+    orgForm[side] = el.value;
+    if (side === 'source' || side === 'target') {
+      if (el.value === '__new__') {
+        orgNew.for = side; orgNew.name = ''; orgNew.root = ''; orgNew.err = ''; orgNew.busy = false;
+      } else if (orgNew.for === side) {
+        orgNew.for = null; orgNew.name = ''; orgNew.root = ''; orgNew.err = '';
+      }
+    }
+    orgPreview = null; orgErr = ''; orgPreviewErr = '';
+    render();
+  });
+  q('[data-orgnewname]').forEach(el => el.oninput = () => { orgNew.name = el.value; });
+  q('[data-orgnewroot]').forEach(el => el.oninput = () => { orgNew.root = el.value; });
+  q('[data-orgbrowse]').forEach(el => el.onclick = () => {
+    const side = el.dataset.orgbrowse;
+    const rootEl = B.querySelector('[data-orgnewroot]');
+    fsBrowse(B.querySelector('#orgNewFs_' + side), (rootEl ? rootEl.value : '').trim(), p => {
+      orgNew.root = p;
+      if (rootEl) rootEl.value = p;
+    });
+  });
+  q('[data-orgcancelnew]').forEach(el => el.onclick = () => {
+    const side = orgNew.for;
+    const libs = LIBS.filter(l => l.type === 'LOCAL');
+    orgForm[side] = side === 'source' ? (libs[0] ? libs[0].id : '') : ((libs.find(l => l.id !== orgForm.source) || libs[0] || {}).id || '');
+    orgNew.for = null; orgNew.name = ''; orgNew.root = ''; orgNew.err = '';
+    render();
+  });
+  q('[data-orgcreatelib]').forEach(el => el.onclick = () => {
+    const side = el.dataset.orgside;
+    const name = (B.querySelector('[data-orgnewname]') || {}).value || '';
+    const root = (B.querySelector('[data-orgnewroot]') || {}).value || '';
+    orgNew.name = name.trim(); orgNew.root = root.trim();
+    if (!orgNew.name || !orgNew.root) { orgNew.err = L.t('库名与根目录都要填'); render(); return; }
+    orgNew.busy = true; orgNew.err = '';
+    render();
+    LantaiRuntime.request('api/v1/libraries', { method: 'POST', body: { name: orgNew.name, root: orgNew.root } })
+      .then(d => {
+        orgForm[side] = d.id;
+        orgNew.for = null; orgNew.name = ''; orgNew.root = ''; orgNew.busy = false;
+        return libReload(L.t('已建库 ') + d.name + L.t('，首次扫描已入队'));
+      })
+      .catch(e => { orgNew.busy = false; orgNew.err = onlineErrText(e); render(); });
+  });
+  q('[data-orgdel]').forEach(el => el.onchange = () => {
+    if (orgEdit) orgCollectEditor(B);
+    orgForm.del = el.checked;
+    orgPreview = null;
+    render();
+  });
+  q('[data-orgpreview]').forEach(el => el.onclick = () => {
+    if (orgEdit) orgCollectEditor(B);
+    orgErr = ''; orgPreviewErr = ''; orgPreview = null;
+    if (!orgForm.rule) { orgPreviewErr = L.t('请先选择整理规则'); render(); return; }
+    if (orgForm.source === '__new__' || orgForm.target === '__new__' || orgForm.source === orgForm.target) {
+      orgPreviewErr = L.t('请先选好来源库与目标库（需为两个不同的库，或新建库）'); render(); return;
+    }
+    orgPreviewBusy = true;
+    render();
+    LantaiRuntime.request('api/lantai/v1/organize/preview', {
+      method: 'POST',
+      body: { sourceLibraryId: orgForm.source, targetLibraryId: orgForm.target, ruleId: orgForm.rule, deleteSource: orgForm.del },
+    })
+      .then(d => { orgPreview = d || null; })
+      .catch(e => { orgPreviewErr = onlineErrText(e); })
+      .then(() => { orgPreviewBusy = false; render(); });
+  });
+  q('[data-orgstart]').forEach(el => el.onclick = () => {
+    if (orgEdit) orgCollectEditor(B);
+    orgErr = '';
+    if (!orgForm.rule) { orgErr = L.t('请先选择整理规则'); render(); return; }
+    if (orgForm.source === '__new__' || orgForm.target === '__new__' || orgForm.source === orgForm.target) {
+      orgErr = L.t('请先选好来源库与目标库（需为两个不同的库，或新建库）'); render(); return;
+    }
+    const src = lib(orgForm.source), dst = lib(orgForm.target);
+    askConfirm(L.t('开始整理'),
+      L.t('把「') + (src ? src.name : '') + L.t('」的书按规则整理到「') + (dst ? dst.name : '') + L.t('」') +
+      (orgForm.del ? L.t('，并在成功后删除源文件') : '') + L.t('？整理会在后台任务队列中执行。'),
+      () => {
+        orgBusy = true;
+        render();
+        LantaiRuntime.request('api/lantai/v1/organize/jobs', {
+          method: 'POST',
+          body: { sourceLibraryId: orgForm.source, targetLibraryId: orgForm.target, ruleId: orgForm.rule, deleteSource: orgForm.del },
+        })
+          .then(j => { orgBusy = false; orgJobs = [j].concat(orgJobs || []); orgPreview = null; toast(L.t('已加入任务队列'), 'ok'); startOrgPoll(); render(); })
+          .catch(e => { orgBusy = false; orgErr = onlineErrText(e); render(); });
+      });
+  });
+  q('[data-orgrefresh]').forEach(el => el.onclick = () => { orgJobsErr = ''; loadOrgJobs(); });
 }
 
 function stCache() {
@@ -10142,7 +10488,14 @@ function libModalBody(l, type) {
       '<button class="btn sm ghost" style="margin-top:8px" data-volpreview="' + (l ? l.id : '') + '">' + ico('list') + L.t('预演分组') + '</button>' +
       '<div id="volPrevOut" class="mini" style="margin-top:8px;line-height:1.7"></div></div>' +
       '<div class="field"><label>' + L.t('排除目录（每行一个，相对根目录）') + '</label>' +
-      '<textarea class="inp mono" id="lmExc" style="font-size:11.5px;min-height:64px" placeholder="' + L.t('临时&#10;回收') + '">' + esc(l ? (l.exclusions || '') : '') + '</textarea></div>');
+      '<textarea class="inp mono" id="lmExc" style="font-size:11.5px;min-height:64px" placeholder="' + L.t('临时&#10;回收') + '">' + esc(l ? (l.exclusions || '') : '') + '</textarea></div>' +
+      (l ? '<div class="hr"></div><div class="field"><label>' + L.t('库操作') + '</label><div class="rowflex" style="gap:8px;flex-wrap:wrap">' +
+      '<button class="btn sm" data-libop="scanlib">' + ico('sync') + L.t('立即扫描') + '</button>' +
+      '<button class="btn sm ghost" data-libop="analyzelib">' + ico('chart') + L.t('分析') + '</button>' +
+      '<button class="btn sm ghost" data-libop="metarefresh">' + ico('file') + L.t('刷新元数据') + '</button>' +
+      '<button class="btn sm ghost" data-libop="scrapelib">' + ico('wand') + L.t('刮削整库') + '</button>' +
+      '<button class="btn sm danger" data-libop="emptytb">' + ico('trash') + L.t('清空回收站') + '</button>' +
+      '</div></div>' : ''));
 }
 function libModal(l) {
   const isNew = !l;
@@ -10155,6 +10508,15 @@ function libModal(l) {
       const box = $('#modal #' + el.dataset.fsbrowse), inp = $('#modal #' + el.dataset.fsinput);
       if (!box || !inp) return;
       fsBrowse(box, inp.value.trim(), p => { inp.value = p; });
+    });
+    $$('#modal [data-libop]').forEach(el => el.onclick = () => {
+      const op = el.dataset.libop, id = l.id;
+      closeModal();
+      if (op === 'scanlib') queueScan(lib(id));
+      if (op === 'analyzelib') libOp(id, 'analyze', L.t('分析'));
+      if (op === 'metarefresh') libOp(id, 'metadata/refresh', L.t('刷新元数据'));
+      if (op === 'scrapelib') scrapeLibrary(id);
+      if (op === 'emptytb') emptyLibTrash(id);
     });
     $$('#modal [data-volpreview]').forEach(el => el.onclick = () => {
       const libId = el.dataset.volpreview, out = $('#modal #volPrevOut');

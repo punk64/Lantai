@@ -203,6 +203,7 @@ class CommonBookController(
                   .builder("inline")
                   .filename("${book.name}-$pageNumber$extension", StandardCharsets.UTF_8)
                   .build()
+              set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
             },
           ).contentType(getMediaTypeOrDefault(onlinePage.mediaType))
           .setNotModified(media)
@@ -239,6 +240,7 @@ class CommonBookController(
                   .builder("inline")
                   .filename(imageFileName, StandardCharsets.UTF_8)
                   .build()
+              set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
             },
           ).contentType(getMediaTypeOrDefault(pageContent.mediaType))
           .setNotModified(media)
@@ -303,6 +305,7 @@ class CommonBookController(
                 .builder("inline")
                 .filename(pageFileName, StandardCharsets.UTF_8)
                 .build()
+            set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
           },
         ).contentType(getMediaTypeOrDefault(pageContent.mediaType))
         .setNotModified(media)

@@ -19,6 +19,7 @@ import org.lantai.domain.persistence.BookMetadataRepository
 import org.lantai.domain.persistence.BookRepository
 import org.lantai.domain.persistence.LibraryRepository
 import org.lantai.domain.persistence.MediaRepository
+import org.lantai.domain.persistence.OrganizeTargetRepository
 import org.lantai.domain.persistence.ReadListRepository
 import org.lantai.domain.persistence.ReadProgressRepository
 import org.lantai.domain.persistence.SeriesCollectionRepository
@@ -65,6 +66,8 @@ class LibraryContentLifecycle(
   private val thumbnailBookRepository: ThumbnailBookRepository,
   private val eventPublisher: ApplicationEventPublisher,
   private val thumbnailSeriesRepository: ThumbnailSeriesRepository,
+  private val organizeTargetRepository: OrganizeTargetRepository,
+  private val organizedLibraryScanner: OrganizedLibraryScanner,
 ) {
   fun scanRootFolder(
     library: Library,
@@ -73,6 +76,10 @@ class LibraryContentLifecycle(
     logger.info { "Scan root folder for library: $library" }
     if (library.type == Library.Type.ONLINE) {
       logger.info { "Skip scanning online library: ${library.name}" }
+      return
+    }
+    if (organizeTargetRepository.exists(library.id)) {
+      organizedLibraryScanner.scan(library, scanDeep)
       return
     }
     measureTime {

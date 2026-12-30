@@ -53,6 +53,8 @@ class LantaiReadingController(
       deviceId = dto.deviceId.orEmpty(),
       deviceName = dto.deviceName.orEmpty(),
       client = dto.client.orEmpty(),
+      mode = dto.mode,
+      elapsedMs = dto.elapsedMs,
     )
   }
 
@@ -68,6 +70,7 @@ class LantaiReadingController(
       userId = principal.user.id,
       bookId = dto.bookId,
       deviceId = dto.deviceId.orEmpty(),
+      mode = dto.mode,
     )
   }
 
@@ -91,7 +94,11 @@ class LantaiReadingController(
   @GetMapping("capabilities")
   @PreAuthorize("isAuthenticated()")
   @Operation(summary = "Get Lantai reading capabilities")
-  fun capabilities(): LantaiReadingCapabilitiesDto = LantaiReadingCapabilitiesDto()
+  fun capabilities(): LantaiReadingCapabilitiesDto = LantaiReadingCapabilitiesDto(
+    apiVersion = 2,
+    modes = listOf("read", "listen"),
+    durationSource = "client",
+  )
 
   @GetMapping("active")
   @PreAuthorize("isAuthenticated()")
@@ -164,11 +171,14 @@ data class ReadingHeartbeatDto(
   val deviceId: String? = null,
   val deviceName: String? = null,
   val client: String? = null,
+  val mode: String? = null,
+  val elapsedMs: Long = 0,
 )
 
 data class ReadingStopDto(
   val bookId: String,
   val deviceId: String? = null,
+  val mode: String? = null,
 )
 
 data class ReadingSyncDto(
@@ -191,6 +201,7 @@ data class ReadingSyncSessionDto(
   val lastPage: Int = 0,
   val pagesRead: Int = 0,
   val client: String = "",
+  val mode: String = "read",
 ) {
   fun toInput(): OfflineSessionInput =
     OfflineSessionInput(
@@ -203,11 +214,14 @@ data class ReadingSyncSessionDto(
       lastPage = lastPage,
       pagesRead = pagesRead,
       client = client,
+      mode = mode,
     )
 }
 
 data class LantaiReadingCapabilitiesDto(
   val heartbeat: Boolean = true,
   val offlineSync: Boolean = true,
-  val apiVersion: Int = 1,
+  val apiVersion: Int = 2,
+  val modes: List<String> = listOf("read", "listen"),
+  val durationSource: String = "client",
 )

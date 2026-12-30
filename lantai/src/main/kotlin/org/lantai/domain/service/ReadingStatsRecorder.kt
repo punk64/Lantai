@@ -15,7 +15,8 @@ import java.util.concurrent.ConcurrentHashMap
 
 private val logger = KotlinLogging.logger {}
 
-private const val MAX_HEARTBEAT_GAP_MS = 120_000L
+private const val MODE_READ = "read"
+private const val MODE_LISTEN = "listen"
 private const val IDLE_SESSION_TIMEOUT_MINUTES = 10L
 private const val MAX_SYNC_BATCH = 500
 private const val MAX_OFFLINE_SESSION_MS = 86_400_000L
@@ -30,6 +31,9 @@ private const val SYNC_REASON_DURATION_MISMATCH = "duration_mismatch"
 private const val SYNC_REASON_FUTURE = "future_timestamp"
 private const val SYNC_REASON_BOOK_NOT_FOUND = "book_not_found"
 private const val SYNC_REASON_TOO_MANY = "too_many_sessions"
+private const val SYNC_REASON_INVALID_MODE = "invalid_mode"
+
+private fun normalizeMode(mode: String?): String = if (mode == MODE_LISTEN) MODE_LISTEN else MODE_READ
 
 @Service
 class ReadingStatsRecorder(
@@ -47,13 +51,16 @@ class ReadingStatsRecorder(
     deviceId: String,
     deviceName: String,
     client: String,
+    mode: String? = null,
+    elapsedMs: Long = 0,
   ): ReadingSessionSnapshot? {
     val book = bookRepository.findByIdOrNull(bookId) ?: return null
     val now = LocalDateTime.now()
+    val normalizedMode = normalizeMode(mode)
     val session =
-      live.compute(sessionKey(userId, deviceId, bookId)) { _, existing ->
+      live.compute(sessionKey(userId, deviceId, bookId, normalizedMode)) { _, existing ->
         if (existing != null) {
-          existing.advance(now, page)
+          existing.advance(now, page, elapsedMs)
           existing
         } else {
           LiveSession(
@@ -67,7 +74,8 @@ class ReadingStatsRecorder(
             client = client,
             startedAt = now,
             startPage = page,
-          )
+            mode = normalizedMode,
+          ).apply { advance(now, page, elapsedMs) }
         }
       }!!
     return session.snapshot()
@@ -82,13 +90,7 @@ class ReadingStatsRecorder(
   ) {
     val book = bookRepository.findByIdOrNull(bookId) ?: return
     val now = LocalDateTime.now()
-    val exactKey = sessionKey(userId, deviceId, bookId)
-    val key =
-      if (live.containsKey(exactKey)) {
-        exactKey
-      } else {
-        live.keys.firstOrNull { it.startsWith("$userId|") && it.endsWith("|$bookId") } ?: exactKey
-      }
+    val key = findKey(userId, deviceId, bookId, MODE_READ)
     live.compute(key) { _, existing ->
       if (existing != null) {
         existing.notePage(page, now)
@@ -105,6 +107,7 @@ class ReadingStatsRecorder(
           client = "",
           startedAt = now,
           startPage = page,
+          mode = MODE_READ,
         )
       }
     }
@@ -114,14 +117,9 @@ class ReadingStatsRecorder(
     userId: String,
     bookId: String,
     deviceId: String,
+    mode: String? = null,
   ): ReadingSessionSnapshot? {
-    val exactKey = sessionKey(userId, deviceId, bookId)
-    val key =
-      if (live.containsKey(exactKey)) {
-        exactKey
-      } else {
-        live.keys.firstOrNull { it.startsWith("$userId|") && it.endsWith("|$bookId") } ?: exactKey
-      }
+    val key = findKey(userId, deviceId, bookId, normalizeMode(mode))
     val session = live.remove(key) ?: return null
     session.close()
     persist(session)
@@ -169,12 +167,12 @@ class ReadingStatsRecorder(
 
     val accumulator = StatsAccumulator()
     archived.forEach {
-      accumulator.add(it.day, it.bookId, it.bookName, it.seriesId, it.libraryId, it.durationMs, it.pagesRead, it.sessionCount, it.lastReadAt)
+      accumulator.add(it.day, it.bookId, it.bookName, it.seriesId, it.libraryId, it.mode, it.durationMs, it.pagesRead, it.sessionCount, it.lastReadAt)
     }
     val names = mutableMapOf<String, String>()
     liveSessions.forEach {
       val name = names.getOrPut(it.bookId) { bookRepository.findByIdOrNull(it.bookId)?.name.orEmpty() }
-      accumulator.add(it.startedAt.toLocalDate(), it.bookId, name, it.seriesId, it.libraryId, it.durationMs, it.pagesRead, 1, it.lastHeartbeatAt)
+      accumulator.add(it.startedAt.toLocalDate(), it.bookId, name, it.seriesId, it.libraryId, it.mode, it.durationMs, it.pagesRead, 1, it.lastHeartbeatAt)
     }
 
     val byBook =
@@ -189,6 +187,8 @@ class ReadingStatsRecorder(
             libraryId = book?.libraryId ?: it.libraryId,
             pageCount = mediaRepository.findByIdOrNull(it.bookId)?.pageCount ?: 0,
             durationMs = it.durationMs,
+            readDurationMs = it.readDurationMs,
+            listenDurationMs = it.listenDurationMs,
             pagesRead = it.pagesRead,
             sessionCount = it.sessionCount,
             lastReadAt = it.lastReadAt?.toString().orEmpty(),
@@ -202,6 +202,8 @@ class ReadingStatsRecorder(
           ReadingDailyStats(
             date = it.date.toString(),
             durationMs = it.durationMs,
+            readDurationMs = it.readDurationMs,
+            listenDurationMs = it.listenDurationMs,
             pagesRead = it.pagesRead,
             sessionCount = it.sessionCount,
           )
@@ -211,6 +213,8 @@ class ReadingStatsRecorder(
       from = from.toString(),
       to = to.toString(),
       totalDurationMs = accumulator.totalDurationMs,
+      totalReadDurationMs = accumulator.totalReadDurationMs,
+      totalListenDurationMs = accumulator.totalListenDurationMs,
       totalPagesRead = accumulator.totalPagesRead,
       sessionCount = accumulator.sessionCount,
       bookCount = byBook.size,
@@ -245,6 +249,8 @@ class ReadingStatsRecorder(
 
     val days = mutableMapOf<LocalDate, DayAcc>()
     var duration = 0L
+    var readDuration = 0L
+    var listenDuration = 0L
     var pages = 0
     var sessions = 0
     var lastReadAt: LocalDateTime? = null
@@ -253,9 +259,11 @@ class ReadingStatsRecorder(
     archived.forEach {
       val day = days.getOrPut(it.day) { DayAcc(it.day) }
       day.durationMs += it.durationMs
+      day.addMode(it.mode, it.durationMs)
       day.pagesRead += it.pagesRead
       day.sessionCount += it.sessionCount
       duration += it.durationMs
+      if (it.mode == MODE_LISTEN) listenDuration += it.durationMs else readDuration += it.durationMs
       pages += it.pagesRead
       sessions += it.sessionCount
       if (it.bookName.isNotBlank()) archivedName = it.bookName
@@ -266,9 +274,11 @@ class ReadingStatsRecorder(
       val date = it.startedAt.toLocalDate()
       val day = days.getOrPut(date) { DayAcc(date) }
       day.durationMs += it.durationMs
+      day.addMode(it.mode, it.durationMs)
       day.pagesRead += it.pagesRead
       day.sessionCount += 1
       duration += it.durationMs
+      if (it.mode == MODE_LISTEN) listenDuration += it.durationMs else readDuration += it.durationMs
       pages += it.pagesRead
       sessions += 1
       if (lastReadAt == null || it.lastHeartbeatAt.isAfter(lastReadAt)) lastReadAt = it.lastHeartbeatAt
@@ -280,12 +290,14 @@ class ReadingStatsRecorder(
       from = fromDay.toString(),
       to = toDay.toString(),
       totalDurationMs = duration,
+      readDurationMs = readDuration,
+      listenDurationMs = listenDuration,
       totalPagesRead = pages,
       sessionCount = sessions,
       lastReadAt = lastReadAt?.toString().orEmpty(),
       days =
         days.values
-          .map { ReadingDailyStats(it.date.toString(), it.durationMs, it.pagesRead, it.sessionCount) }
+          .map { ReadingDailyStats(it.date.toString(), it.durationMs, it.readDurationMs, it.listenDurationMs, it.pagesRead, it.sessionCount) }
           .sortedBy { it.date },
     )
   }
@@ -316,6 +328,7 @@ class ReadingStatsRecorder(
         when {
           input.clientSessionId.isBlank() || input.clientSessionId.length > 64 -> SYNC_REASON_MISSING_ID
           !seen.add(input.clientSessionId) -> SYNC_REASON_DUPLICATE_IN_REQUEST
+          input.mode != MODE_READ && input.mode != MODE_LISTEN -> SYNC_REASON_INVALID_MODE
           !input.endedAt.isAfter(input.startedAt) -> SYNC_REASON_INVALID_RANGE
           input.durationMs <= 0 || input.durationMs > MAX_OFFLINE_SESSION_MS -> SYNC_REASON_DURATION_RANGE
           input.durationMs > (spanMs * (1.0 + MAX_DURATION_OVERSHOOT_RATIO)).toLong() -> SYNC_REASON_DURATION_MISMATCH
@@ -348,12 +361,13 @@ class ReadingStatsRecorder(
             durationMs = input.durationMs,
             startPage = input.startPage,
             lastPage = input.lastPage,
-            pagesRead = if (input.pagesRead > 0) input.pagesRead else (input.lastPage - input.startPage).coerceAtLeast(0),
+            pagesRead = if (input.mode == MODE_LISTEN) 0 else (if (input.pagesRead > 0) input.pagesRead else (input.lastPage - input.startPage).coerceAtLeast(0)),
             deviceId = deviceId,
             deviceName = deviceName,
             client = input.client,
             clientSessionId = input.clientSessionId,
             syncedAt = now,
+            mode = input.mode,
           ),
         )
 
@@ -374,7 +388,19 @@ class ReadingStatsRecorder(
     userId: String,
     deviceId: String,
     bookId: String,
-  ) = "$userId|$deviceId|$bookId"
+    mode: String,
+  ) = "$userId|$deviceId|$bookId|$mode"
+
+  private fun findKey(
+    userId: String,
+    deviceId: String,
+    bookId: String,
+    mode: String,
+  ): String {
+    val exact = sessionKey(userId, deviceId, bookId, mode)
+    if (live.containsKey(exact)) return exact
+    return live.keys.firstOrNull { it.startsWith("$userId|") && it.endsWith("|$bookId|$mode") } ?: exact
+  }
 }
 
 private class LiveSession(
@@ -388,6 +414,7 @@ private class LiveSession(
   val client: String,
   val startedAt: LocalDateTime,
   val startPage: Int,
+  val mode: String,
 ) {
   private var lastHeartbeatAt: LocalDateTime = startedAt
   private var endedAt: LocalDateTime? = null
@@ -400,11 +427,12 @@ private class LiveSession(
   fun advance(
     now: LocalDateTime,
     page: Int,
+    elapsedMs: Long,
   ) {
-    durationMs += Duration.between(lastHeartbeatAt, now).toMillis().coerceIn(0, MAX_HEARTBEAT_GAP_MS)
+    durationMs = maxOf(durationMs, elapsedMs.coerceAtLeast(0))
     lastHeartbeatAt = now
-    if (page > lastPage) lastPage = page
-    pagesRead = (lastPage - startPage).coerceAtLeast(0)
+    if (mode == MODE_READ && page > lastPage) lastPage = page
+    pagesRead = if (mode == MODE_LISTEN) 0 else (lastPage - startPage).coerceAtLeast(0)
     dirty = true
   }
 
@@ -456,6 +484,7 @@ private class LiveSession(
       deviceId = deviceId,
       deviceName = deviceName,
       client = client,
+      mode = mode,
     )
 
   @Synchronized
@@ -471,6 +500,7 @@ private class LiveSession(
       lastPage = lastPage,
       pagesRead = pagesRead,
       active = endedAt == null,
+      mode = mode,
     )
 }
 
@@ -485,12 +515,15 @@ data class ReadingSessionSnapshot(
   val lastPage: Int = 0,
   val pagesRead: Int = 0,
   val active: Boolean = true,
+  val mode: String = MODE_READ,
 )
 
 data class ReadingStats(
   val from: String,
   val to: String,
   val totalDurationMs: Long = 0,
+  val totalReadDurationMs: Long = 0,
+  val totalListenDurationMs: Long = 0,
   val totalPagesRead: Int = 0,
   val sessionCount: Int = 0,
   val bookCount: Int = 0,
@@ -504,6 +537,8 @@ data class BookReadingStats(
   val from: String,
   val to: String,
   val totalDurationMs: Long = 0,
+  val readDurationMs: Long = 0,
+  val listenDurationMs: Long = 0,
   val totalPagesRead: Int = 0,
   val sessionCount: Int = 0,
   val lastReadAt: String = "",
@@ -517,6 +552,8 @@ data class ReadingBookStats(
   val libraryId: String,
   val pageCount: Int,
   val durationMs: Long,
+  val readDurationMs: Long,
+  val listenDurationMs: Long,
   val pagesRead: Int,
   val sessionCount: Int,
   val lastReadAt: String,
@@ -525,6 +562,8 @@ data class ReadingBookStats(
 data class ReadingDailyStats(
   val date: String,
   val durationMs: Long,
+  val readDurationMs: Long,
+  val listenDurationMs: Long,
   val pagesRead: Int,
   val sessionCount: Int,
 )
@@ -539,6 +578,7 @@ data class OfflineSessionInput(
   val lastPage: Int = 0,
   val pagesRead: Int = 0,
   val client: String = "",
+  val mode: String = MODE_READ,
 )
 
 data class ReadingSyncResult(
@@ -559,6 +599,10 @@ private class StatsAccumulator {
 
   var totalDurationMs: Long = 0
     private set
+  var totalReadDurationMs: Long = 0
+    private set
+  var totalListenDurationMs: Long = 0
+    private set
   var totalPagesRead: Int = 0
     private set
   var sessionCount: Int = 0
@@ -570,6 +614,7 @@ private class StatsAccumulator {
     bookName: String,
     seriesId: String,
     libraryId: String,
+    mode: String,
     durationMs: Long,
     pagesRead: Int,
     sessions: Int,
@@ -583,6 +628,7 @@ private class StatsAccumulator {
     if (seriesId.isNotBlank()) book.seriesId = seriesId
     if (libraryId.isNotBlank()) book.libraryId = libraryId
     book.durationMs += durationMs
+    book.addMode(mode, durationMs)
     book.pagesRead += pagesRead
     book.sessionCount += sessions
     if (lastReadAt != null && (book.lastReadAt == null || lastReadAt.isAfter(book.lastReadAt))) book.lastReadAt = lastReadAt
@@ -592,10 +638,12 @@ private class StatsAccumulator {
         DayAcc(day)
       }
     dayAcc.durationMs += durationMs
+    dayAcc.addMode(mode, durationMs)
     dayAcc.pagesRead += pagesRead
     dayAcc.sessionCount += sessions
 
     totalDurationMs += durationMs
+    if (mode == MODE_LISTEN) totalListenDurationMs += durationMs else totalReadDurationMs += durationMs
     totalPagesRead += pagesRead
     sessionCount += sessions
   }
@@ -612,15 +660,27 @@ private class BookAcc(
   var seriesId: String = ""
   var libraryId: String = ""
   var durationMs: Long = 0
+  var readDurationMs: Long = 0
+  var listenDurationMs: Long = 0
   var pagesRead: Int = 0
   var sessionCount: Int = 0
   var lastReadAt: LocalDateTime? = null
+
+  fun addMode(mode: String, durationMs: Long) {
+    if (mode == MODE_LISTEN) listenDurationMs += durationMs else readDurationMs += durationMs
+  }
 }
 
 private class DayAcc(
   val date: LocalDate,
 ) {
   var durationMs: Long = 0
+  var readDurationMs: Long = 0
+  var listenDurationMs: Long = 0
   var pagesRead: Int = 0
   var sessionCount: Int = 0
+
+  fun addMode(mode: String, durationMs: Long) {
+    if (mode == MODE_LISTEN) listenDurationMs += durationMs else readDurationMs += durationMs
+  }
 }

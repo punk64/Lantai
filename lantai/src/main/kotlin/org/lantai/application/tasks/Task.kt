@@ -237,6 +237,20 @@ sealed class Task(
     override fun toString(): String = "DeleteSeries(seriesId='$seriesId', priority='$priority')"
   }
 
+  class OrganizeLibrary(
+    val jobId: String,
+    val sourceLibraryId: String,
+    val targetLibraryId: String,
+    val ruleId: String,
+    val deleteSource: Boolean,
+    priority: Int = DEFAULT_PRIORITY,
+  ) : Task(priority) {
+    override val uniqueId = "ORGANIZE_LIBRARY_$jobId"
+
+    override fun toString(): String =
+      "OrganizeLibrary(jobId='$jobId', sourceLibraryId='$sourceLibraryId', targetLibraryId='$targetLibraryId', ruleId='$ruleId', priority='$priority')"
+  }
+
   class FindBookThumbnailsToRegenerate(
     val forBiggerResultOnly: Boolean,
     priority: Int = DEFAULT_PRIORITY,

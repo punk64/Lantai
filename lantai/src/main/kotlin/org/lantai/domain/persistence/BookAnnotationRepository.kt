@@ -12,6 +12,8 @@ interface BookAnnotationRepository {
     userId: String,
   ): List<BookAnnotation>
 
+  fun findAllByUserId(userId: String): List<BookAnnotation>
+
   fun update(annotation: BookAnnotation)
 
   fun delete(id: String)

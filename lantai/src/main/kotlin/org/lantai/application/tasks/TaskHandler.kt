@@ -14,6 +14,7 @@ import org.lantai.domain.service.BookMetadataLifecycle
 import org.lantai.domain.service.BookPageEditor
 import org.lantai.domain.service.LibraryContentLifecycle
 import org.lantai.domain.service.LocalArtworkLifecycle
+import org.lantai.domain.service.OrganizeService
 import org.lantai.domain.service.PageHashLifecycle
 import org.lantai.domain.service.SeriesLifecycle
 import org.lantai.domain.service.SeriesMetadataLifecycle
@@ -41,6 +42,7 @@ class TaskHandler(
   private val seriesLifecycle: SeriesLifecycle,
   private val seriesMetadataLifecycle: SeriesMetadataLifecycle,
   private val localArtworkLifecycle: LocalArtworkLifecycle,
+  private val organizeService: OrganizeService,
   private val bookImporter: BookImporter,
   private val bookConverter: BookConverter,
   private val bookPageEditor: BookPageEditor,
@@ -190,6 +192,8 @@ class TaskHandler(
               seriesLifecycle.deleteSeriesFiles(series)
             }
           }
+
+          is Task.OrganizeLibrary -> organizeService.runJob(task.jobId)
 
           is Task.FindBookThumbnailsToRegenerate -> {
             taskEmitter.generateBookThumbnail(bookLifecycle.findBookThumbnailsToRegenerate(task.forBiggerResultOnly), task.priority)

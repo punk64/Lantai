@@ -40,6 +40,7 @@ class ReadingSessionDao(
         s.DEVICE_ID,
         s.DEVICE_NAME,
         s.CLIENT,
+        s.MODE,
       ).values(
         session.id,
         session.userId,
@@ -56,6 +57,7 @@ class ReadingSessionDao(
         session.deviceId,
         session.deviceName,
         session.client,
+        session.mode,
       ).onDuplicateKeyUpdate()
       .set(s.LAST_HEARTBEAT_AT, session.lastHeartbeatAt.toUTC())
       .set(s.ENDED_AT, session.endedAt?.toUTC())
@@ -86,6 +88,7 @@ class ReadingSessionDao(
         s.CLIENT,
         s.CLIENT_SESSION_ID,
         s.SYNCED_AT,
+        s.MODE,
       ).values(
         session.id,
         session.userId,
@@ -104,6 +107,7 @@ class ReadingSessionDao(
         session.client,
         session.clientSessionId,
         session.syncedAt?.toUTC(),
+        session.mode,
       ).onConflictDoNothing()
       .execute() > 0
 
@@ -169,4 +173,5 @@ private fun ReadingSessionRecord.toDomain() =
     client = client ?: "",
     clientSessionId = clientSessionId,
     syncedAt = syncedAt?.toCurrentTimeZone(),
+    mode = mode ?: "read",
   )

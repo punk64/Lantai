@@ -14,4 +14,5 @@ data class ReadingStatsDaily(
   val pagesRead: Int = 0,
   val sessionCount: Int = 0,
   val lastReadAt: LocalDateTime? = null,
+  val mode: String = "read",
 )

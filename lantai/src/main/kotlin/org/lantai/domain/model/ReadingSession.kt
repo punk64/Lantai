@@ -20,4 +20,5 @@ data class ReadingSession(
   val client: String = "",
   val clientSessionId: String? = null,
   val syncedAt: LocalDateTime? = null,
+  val mode: String = "read",
 )

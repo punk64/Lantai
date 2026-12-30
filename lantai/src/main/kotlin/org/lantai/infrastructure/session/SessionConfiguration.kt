@@ -1,5 +1,6 @@
 package org.lantai.infrastructure.session
 
+import org.springframework.boot.autoconfigure.web.ServerProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.security.core.session.SessionRegistry
@@ -12,15 +13,26 @@ import org.springframework.session.web.http.HttpSessionIdResolver
 @Configuration
 class SessionConfiguration {
   @Bean
-  fun sessionCookieName() = "LANTAI-SESSION"
+  fun sessionCookieName(serverProperties: ServerProperties): String = serverProperties.servlet.session.cookie.name ?: "LANTAI-SESSION"
 
   @Bean
   fun sessionHeaderName() = "X-Auth-Token"
 
   @Bean
-  fun cookieSerializer(sessionCookieName: String): CookieSerializer =
+  fun cookieSerializer(
+    sessionCookieName: String,
+    serverProperties: ServerProperties,
+  ): CookieSerializer =
     DefaultCookieSerializer().apply {
       setCookieName(sessionCookieName)
+      serverProperties.servlet.session.cookie.let { cookieProperties ->
+        cookieProperties.domain?.let { setDomainName(it) }
+        cookieProperties.path?.let { setCookiePath(it) }
+        cookieProperties.httpOnly?.let { setUseHttpOnlyCookie(it) }
+        cookieProperties.secure?.let { setUseSecureCookie(it) }
+        cookieProperties.maxAge?.let { setCookieMaxAge(it.seconds.toInt()) }
+        cookieProperties.sameSite?.let { setSameSite(it.attributeValue()) }
+      }
     }
 
   @Bean

@@ -116,9 +116,9 @@ class ReadingStatsArchiver(
     val books = mutableMapOf<String, String?>()
     val rows =
       sessions
-        .groupBy { it.startedAt.toLocalDate() to it.bookId }
+        .groupBy { Triple(it.startedAt.toLocalDate(), it.bookId, it.mode) }
         .map { (key, list) ->
-          val (day, bookId) = key
+          val (day, bookId, mode) = key
           if (!books.containsKey(bookId)) books[bookId] = bookRepository.findByIdOrNull(bookId)?.name
           ReadingStatsDaily(
             userId = userId,
@@ -131,6 +131,7 @@ class ReadingStatsArchiver(
             pagesRead = list.sumOf { it.pagesRead },
             sessionCount = list.size,
             lastReadAt = list.maxOf { it.lastHeartbeatAt },
+            mode = mode,
           )
         }
     readingStatsDailyRepository.replaceRange(userId, fromDay, toDay, rows)

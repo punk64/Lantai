@@ -49,6 +49,7 @@ class ReadingStatsDailyDao(
                   d.USER_ID,
                   d.DAY,
                   d.BOOK_ID,
+                  d.MODE,
                   d.BOOK_NAME,
                   d.SERIES_ID,
                   d.LIBRARY_ID,
@@ -61,6 +62,7 @@ class ReadingStatsDailyDao(
                   row.userId,
                   row.day,
                   row.bookId,
+                  row.mode,
                   row.bookName,
                   row.seriesId,
                   row.libraryId,
@@ -115,4 +117,5 @@ private fun ReadingStatsDailyRecord.toDomain() =
     pagesRead = pagesRead,
     sessionCount = sessionCount,
     lastReadAt = lastReadAt?.toCurrentTimeZone(),
+    mode = mode ?: "read",
   )

@@ -25,7 +25,7 @@ class TaskLibraryResolver(
 
     tasks.forEach { task ->
       val payload = payloadOf(task.payload) ?: return@forEach
-      val direct = payload.textOrNull("libraryId")
+      val direct = payload.textOrNull("libraryId") ?: payload.textOrNull("sourceLibraryId")
       if (direct != null) {
         byTask[task.id] = direct
         return@forEach

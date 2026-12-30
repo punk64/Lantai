@@ -28,11 +28,12 @@
     ConvertBook: L.t('格式转换'),
     RepairExtension: L.t('修复扩展名'),
     DeleteBook: L.t('删除书籍'),
-    DeleteSeries: L.t('删除系列')
+    DeleteSeries: L.t('删除系列'),
+    OrganizeLibrary: L.t('整理书库')
   };
   function taskCat(type) {
     if (/^(Refresh|Aggregate|Generate|FindBookThumbnails)/.test(type)) return 'meta';
-    if (/^(Import|Convert)/.test(type)) return 'io';
+    if (/^(Import|Convert|Organize)/.test(type)) return 'io';
     return 'scan';
   }
   window.taskLabel = function (type) { return TASK_CN[type] || type; };

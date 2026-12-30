@@ -10,7 +10,7 @@ object Collators {
     Collator.getInstance().apply {
       strength = Collator.PRIMARY
       decomposition = Collator.CANONICAL_DECOMPOSITION
-    }
+    }.freeze()
 
   /**
    * Used for sorting
@@ -19,5 +19,5 @@ object Collators {
     Collator.getInstance().apply {
       strength = Collator.TERTIARY
       decomposition = Collator.CANONICAL_DECOMPOSITION
-    }
+    }.freeze()
 }

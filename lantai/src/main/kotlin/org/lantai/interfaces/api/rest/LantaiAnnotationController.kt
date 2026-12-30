@@ -27,11 +27,13 @@ class LantaiAnnotationController(
   private val repository: BookAnnotationRepository,
 ) {
   @GetMapping
-  @Operation(summary = "List my annotations of a book")
+  @Operation(summary = "List my annotations, optionally scoped to a book")
   fun list(
     @AuthenticationPrincipal principal: LantaiPrincipal,
-    @RequestParam bookId: String,
-  ): List<BookAnnotationDto> = repository.findAllByBookIdAndUserId(bookId, principal.user.id).map { it.toDto() }
+    @RequestParam(required = false) bookId: String?,
+  ): List<BookAnnotationDto> =
+    (if (bookId.isNullOrBlank()) repository.findAllByUserId(principal.user.id) else repository.findAllByBookIdAndUserId(bookId, principal.user.id))
+      .map { it.toDto() }
 
   @PostMapping
   @Operation(summary = "Create an annotation with a locator and a text fallback")

@@ -295,6 +295,17 @@ class TaskEmitter(
     submitTask(Task.DeleteSeries(seriesId, priority))
   }
 
+  fun organizeLibrary(
+    jobId: String,
+    sourceLibraryId: String,
+    targetLibraryId: String,
+    ruleId: String,
+    deleteSource: Boolean,
+    priority: Int = DEFAULT_PRIORITY,
+  ) {
+    submitTask(Task.OrganizeLibrary(jobId, sourceLibraryId, targetLibraryId, ruleId, deleteSource, priority))
+  }
+
   fun findBookThumbnailsToRegenerate(
     forBiggerResultOnly: Boolean,
     priority: Int = DEFAULT_PRIORITY,

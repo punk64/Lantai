@@ -61,6 +61,14 @@ class BookAnnotationDao(
       .fetch()
       .map { it.toDomain() }
 
+  override fun findAllByUserId(userId: String): List<BookAnnotation> =
+    dslRO
+      .selectFrom(a)
+      .where(a.USER_ID.eq(userId))
+      .orderBy(a.CREATED_DATE.asc())
+      .fetch()
+      .map { it.toDomain() }
+
   override fun update(annotation: BookAnnotation) {
     dslRW
       .update(a)

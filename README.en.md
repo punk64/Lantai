@@ -261,13 +261,7 @@ name: lantai
 
 services:
   lantai:
-    image: lantai:${LANTAI_VERSION:-0.8.0}-ubuntu
-    build:
-      context: ..
-      dockerfile: docker/Dockerfile.lantai
-      args:
-        VERSION: ${LANTAI_VERSION:-0.8.0}
-        WITH_KEPUBIFY: "true"
+    image: lantai:${LANTAI_VERSION:-0.9.0}-ubuntu
     container_name: lantai
     network_mode: host
     environment:
@@ -298,12 +292,7 @@ name: lantai
 
 services:
   lantai:
-    image: lantai:${LANTAI_VERSION:-0.8.0}-alpine
-    build:
-      context: ..
-      dockerfile: docker/Dockerfile.alpine
-      args:
-        VERSION: ${LANTAI_VERSION:-0.8.0}
+    image: lantai:${LANTAI_VERSION:-0.9.0}-alpine
     container_name: lantai
     ports:
       - "${LANTAI_PORT:-25600}:25600"

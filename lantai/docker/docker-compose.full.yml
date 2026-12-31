@@ -8,7 +8,7 @@
 # 内存：JVM 堆 2 GB，容器上限 3 GB
 #
 # 用法：
-#   1) 导入镜像：docker load -i lantai-0.8.0-ubuntu.tar.gz
+#   1) 导入镜像：docker load -i lantai-0.9.0-ubuntu.tar.gz
 #   2) 启动：    docker compose -f docker-compose.full.yml up -d
 #   3) 查看日志：docker compose -f docker-compose.full.yml logs -f lantai
 #   4) 停止：    docker compose -f docker-compose.full.yml down
@@ -23,24 +23,17 @@ name: lantai
 services:
   # 唯一服务：兰台服务端
   lantai:
-    # 镜像标签；版本号由 LANTAI_VERSION 控制，默认 0.8.0
-    # 用发布镜像时不会触发构建；改用其他版本只需导出 LANTAI_VERSION
-    image: lantai:${LANTAI_VERSION:-0.8.0}-ubuntu
-
-    # 构建段仅在自行从源码打包镜像时使用；直接导入发布镜像可忽略
-    build:
-      # 构建上下文指向模块目录 lantai/，镜像内需要 build/libs 下的 jar
-      context: ..
-      # ubuntu 版构建文件，额外带 poppler、kepubify 与多种图像解码库
-      dockerfile: docker/Dockerfile.lantai
-      args:
-        # 传入版本号，用于定位 build/libs/lantai-<版本>.jar
-        VERSION: ${LANTAI_VERSION:-0.8.0}
-        # 是否在构建阶段装入 kepubify（KEPUB 转换器）；官方发布镜像已内置
-        WITH_KEPUBIFY: "true"
+    # 完整版镜像，版本 0.9.0；直接 docker load 导入，无需从源码构建
+    image: lantai:0.9.0-ubuntu
 
     # 固定容器名，方便 docker logs / docker exec 直接引用
     container_name: lantai
+
+    # CPU 配额：最多使用 2 核
+    cpus: 2
+
+    # 容器内存硬上限；超限会被内核 OOM 终止，3 GB 对应 2 GB 堆的余量
+    mem_limit: 3g
 
     # host 模式：容器与宿主机共用网络栈，端口由服务自身监听
     # 好处是局域网设备可直接按宿主机地址访问；代价是没有网络隔离
@@ -48,14 +41,13 @@ services:
 
     environment:
       # 容器时区，影响日志时间与「今日」类统计的边界
-      TZ: Asia/Shanghai
+      - TZ=Asia/Shanghai
 
-      # 监听端口，Spring Boot 会把它作为 server.port 的覆盖值
-      SERVER_PORT: ${LANTAI_PORT:-25600}
+      # 监听端口；镜像内 Spring Boot 默认即为 25600，此处显式声明
+      - SERVER_PORT=25600
 
-      # JVM 参数：堆上限 2 GB；强制 IPv4，避免容器内 IPv6 解析导致的连接超时
-      # lantai.config-dir 显式指向挂载点，确保数据库与索引落在 /config 而不是容器临时层
-      JAVA_TOOL_OPTIONS: "-Xmx2g -Djava.net.preferIPv4Stack=true -Dlantai.config-dir=/config"
+      # JVM 堆上限 2 GB；IPv4 栈与 config-dir 已由镜像内置
+      - JAVA_TOOL_OPTIONS=-Xmx2g
 
     volumes:
       # 数据目录：SQLite 数据库、Lucene 索引、字体、头像、升级缓存
@@ -67,16 +59,13 @@ services:
       - ./books:/books
 
     # 容器退出后自动重启；手动 docker compose stop 不会触发
-    restart: unless-stopped
+    restart: always
 
     # 停止前等待 40 秒，留给 SQLite 事务收尾与索引落盘，避免断电式截断
     stop_grace_period: 40s
 
     # 共享内存大小；图像与 PDF 解码会用到，过小在批量处理时可能报错
     shm_size: 256m
-
-    # 容器内存硬上限；超限会被内核 OOM 终止，3 GB 对应 2 GB 堆的余量
-    mem_limit: 3g
 
     # 健康检查：访问首页，返回非 2xx/3xx 视为异常
     healthcheck:

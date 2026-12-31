@@ -41,6 +41,7 @@ class ReadingSessionDao(
         s.DEVICE_NAME,
         s.CLIENT,
         s.MODE,
+        s.INCOGNITO,
       ).values(
         session.id,
         session.userId,
@@ -58,6 +59,7 @@ class ReadingSessionDao(
         session.deviceName,
         session.client,
         session.mode,
+        if (session.incognito) 1 else 0,
       ).onDuplicateKeyUpdate()
       .set(s.LAST_HEARTBEAT_AT, session.lastHeartbeatAt.toUTC())
       .set(s.ENDED_AT, session.endedAt?.toUTC())
@@ -89,6 +91,7 @@ class ReadingSessionDao(
         s.CLIENT_SESSION_ID,
         s.SYNCED_AT,
         s.MODE,
+        s.INCOGNITO,
       ).values(
         session.id,
         session.userId,
@@ -108,6 +111,7 @@ class ReadingSessionDao(
         session.clientSessionId,
         session.syncedAt?.toUTC(),
         session.mode,
+        if (session.incognito) 1 else 0,
       ).onConflictDoNothing()
       .execute() > 0
 
@@ -152,6 +156,12 @@ class ReadingSessionDao(
       .where(s.USER_ID.eq(userId))
       .and(s.STARTED_AT.lt(cutoff.toUTC()))
       .execute()
+
+  override fun deleteById(id: String): Int =
+    dslRW
+      .deleteFrom(s)
+      .where(s.ID.eq(id))
+      .execute()
 }
 
 private fun ReadingSessionRecord.toDomain() =
@@ -174,4 +184,5 @@ private fun ReadingSessionRecord.toDomain() =
     clientSessionId = clientSessionId,
     syncedAt = syncedAt?.toCurrentTimeZone(),
     mode = mode ?: "read",
+    incognito = (incognito ?: 0) != 0,
   )

@@ -1,10 +1,13 @@
 package org.lantai.domain.service
 
 import io.github.oshai.kotlinlogging.KotlinLogging
+import org.lantai.domain.model.ReadingSession
 import org.lantai.domain.model.ReadingStatsDaily
+import org.lantai.domain.model.ReadingStatsHourly
 import org.lantai.domain.persistence.BookRepository
 import org.lantai.domain.persistence.ReadingSessionRepository
 import org.lantai.domain.persistence.ReadingStatsDailyRepository
+import org.lantai.domain.persistence.ReadingStatsHourlyRepository
 import org.lantai.infrastructure.configuration.ReadingStatsProperties
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Service
@@ -16,6 +19,7 @@ private val logger = KotlinLogging.logger {}
 class ReadingStatsArchiver(
   private val readingSessionRepository: ReadingSessionRepository,
   private val readingStatsDailyRepository: ReadingStatsDailyRepository,
+  private val readingStatsHourlyRepository: ReadingStatsHourlyRepository,
   private val bookRepository: BookRepository,
   private val properties: ReadingStatsProperties,
 ) {
@@ -24,20 +28,25 @@ class ReadingStatsArchiver(
 
   fun ensureUpToDate(userId: String): Int = if (enabled) rollupIncremental(userId) else 0
 
+  fun watermark(userId: String): LocalDate? = readingStatsDailyRepository.maxDay(userId)
+
   fun rollupIncremental(userId: String): Int {
     val yesterday = LocalDate.now().minusDays(1)
     val watermark = readingStatsDailyRepository.maxDay(userId)
+    val earliest = readingSessionRepository.earliestStartedAt(userId)?.toLocalDate()
     val from =
-      watermark?.plusDays(1)
-        ?: readingSessionRepository.earliestStartedAt(userId)?.toLocalDate()
-        ?: return 0
-    return rollup(userId, from, yesterday)
+      when {
+        watermark == null -> earliest ?: return 0
+        earliest == null -> return 0
+        earliest <= watermark -> watermark
+        else -> watermark.plusDays(1)
+      }
+    val rows = rollup(userId, from, yesterday)
+    readingSessionRepository.deleteByUserIdAndStartedAtBefore(userId, yesterday.atStartOfDay())
+    return rows
   }
 
-  fun reconcile(userId: String): Int {
-    val from = readingSessionRepository.earliestStartedAt(userId)?.toLocalDate() ?: return 0
-    return rollup(userId, from, LocalDate.now().minusDays(1))
-  }
+  fun reconcile(userId: String): Int = rollupIncremental(userId)
 
   fun summaries(
     userId: String,
@@ -46,6 +55,48 @@ class ReadingStatsArchiver(
   ): Collection<ReadingStatsDaily> {
     if (!enabled || to.isBefore(from)) return emptyList()
     return readingStatsDailyRepository.findAllByUserIdAndDayBetween(userId, from, to)
+  }
+
+  fun hourSummaries(
+    userId: String,
+    from: LocalDate,
+    to: LocalDate,
+  ): Collection<ReadingStatsHourly> {
+    if (!enabled || to.isBefore(from)) return emptyList()
+    return readingStatsHourlyRepository.findAllByUserIdAndDayBetween(userId, from, to)
+  }
+
+  fun addArchivedSession(userId: String, session: ReadingSession): Boolean {
+    val watermark = readingStatsDailyRepository.maxDay(userId) ?: return false
+    val day = session.startedAt.toLocalDate()
+    if (!day.isBefore(watermark)) return false
+
+    readingStatsDailyRepository.increment(
+      userId = userId,
+      day = day,
+      bookId = session.bookId,
+      bookName = bookRepository.findByIdOrNull(session.bookId)?.name.orEmpty(),
+      seriesId = session.seriesId,
+      libraryId = session.libraryId,
+      mode = session.mode,
+      incognito = session.incognito,
+      durationMs = session.durationMs,
+      pagesRead = session.pagesRead,
+      sessionCount = 1,
+      lastReadAt = session.lastHeartbeatAt,
+    )
+    if (!session.incognito) {
+      readingStatsHourlyRepository.increment(
+        userId = userId,
+        day = day,
+        hour = session.startedAt.hour,
+        mode = session.mode,
+        durationMs = session.durationMs,
+        sessionCount = 1,
+      )
+    }
+    readingSessionRepository.deleteById(session.id)
+    return true
   }
 
   fun status(userId: String): ReadingArchiveStatus {
@@ -61,17 +112,11 @@ class ReadingStatsArchiver(
   }
 
   fun purge(): Int {
-    val days = properties.retentionDays
-    if (days <= 0) return 0
-
-    val cutoff = LocalDate.now().minusDays(days.toLong())
     var deleted = 0
     readingSessionRepository.distinctUserIds().forEach { userId ->
       runCatching {
-        rollupIncremental(userId)
-        val watermark = readingStatsDailyRepository.maxDay(userId)
-        val boundary = if (watermark == null) cutoff else minOf(cutoff, watermark)
-        deleted += readingSessionRepository.deleteByUserIdAndStartedAtBefore(userId, boundary.atStartOfDay())
+        val watermark = readingStatsDailyRepository.maxDay(userId) ?: return@runCatching
+        deleted += readingSessionRepository.deleteByUserIdAndStartedAtBefore(userId, watermark.atStartOfDay())
       }.onFailure { logger.warn(it) { "Failed to purge reading sessions of user $userId" } }
     }
     return deleted
@@ -114,30 +159,58 @@ class ReadingStatsArchiver(
         toDay.plusDays(1).atStartOfDay().minusNanos(1),
       )
     val books = mutableMapOf<String, String?>()
-    val rows =
+    val dailyRows =
       sessions
-        .groupBy { Triple(it.startedAt.toLocalDate(), it.bookId, it.mode) }
+        .groupBy { DailyKey(it.startedAt.toLocalDate(), it.bookId, it.mode, it.incognito) }
         .map { (key, list) ->
-          val (day, bookId, mode) = key
-          if (!books.containsKey(bookId)) books[bookId] = bookRepository.findByIdOrNull(bookId)?.name
+          if (!books.containsKey(key.bookId)) books[key.bookId] = bookRepository.findByIdOrNull(key.bookId)?.name
           ReadingStatsDaily(
             userId = userId,
-            day = day,
-            bookId = bookId,
-            bookName = books[bookId].orEmpty(),
+            day = key.day,
+            bookId = key.bookId,
+            bookName = books[key.bookId].orEmpty(),
             seriesId = list.first().seriesId,
             libraryId = list.first().libraryId,
             durationMs = list.sumOf { it.durationMs },
             pagesRead = list.sumOf { it.pagesRead },
             sessionCount = list.size,
             lastReadAt = list.maxOf { it.lastHeartbeatAt },
-            mode = mode,
+            mode = key.mode,
+            incognito = key.incognito,
           )
         }
-    readingStatsDailyRepository.replaceRange(userId, fromDay, toDay, rows)
-    return rows.size
+    val hourlyRows =
+      sessions
+        .filter { !it.incognito }
+        .groupBy { HourKey(it.startedAt.toLocalDate(), it.startedAt.hour, it.mode) }
+        .map { (key, list) ->
+          ReadingStatsHourly(
+            userId = userId,
+            day = key.day,
+            hour = key.hour,
+            mode = key.mode,
+            durationMs = list.sumOf { it.durationMs },
+            sessionCount = list.size,
+          )
+        }
+    readingStatsDailyRepository.replaceRange(userId, fromDay, toDay, dailyRows)
+    readingStatsHourlyRepository.replaceRange(userId, fromDay, toDay, hourlyRows)
+    return dailyRows.size
   }
 }
+
+private data class DailyKey(
+  val day: LocalDate,
+  val bookId: String,
+  val mode: String,
+  val incognito: Boolean,
+)
+
+private data class HourKey(
+  val day: LocalDate,
+  val hour: Int,
+  val mode: String,
+)
 
 data class ReadingArchiveStatus(
   val enabled: Boolean,

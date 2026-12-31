@@ -8,7 +8,7 @@ const RI = (n, seed) => { let x = seed * 2654435761 % 4294967296; const o = []; 
 const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = (h ^ s.charCodeAt(i)) * 16777619 >>> 0; return h; };
 const dayMs = 864e5, NOW = Date.now();
 const D = (n) => new Date(NOW - n * dayMs);
-const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const iso = d => { const p = tzParts(d); return p.y + '-' + String(p.m).padStart(2, '0') + '-' + String(p.d).padStart(2, '0'); };
 const hhmm = d => d.toTimeString().slice(0, 5);
 const dtm = d => iso(d).slice(5) + ' ' + hhmm(d);
 
@@ -204,14 +204,25 @@ let TASKS = [];
 /* ============================ 运行时骨架 ============================ */
 const Routes = {};
 const S = {
-  theme: 'dark', lang: 'zh-Hans', route: '/home', collapsed: false, viewMode: 'grid',
+  theme: 'dark', palette: 'gold', lang: 'zh-Hans', route: '/home', collapsed: false, viewMode: 'grid', tz: '',
   filters: { fmt: 'all', state: 'all', q: '' },
   online: { tab: 'search', source: 'all', q: '', dlSeries: null, filters: {} },
   scrape: { stage: 'pick', picks: {}, fields: {}, bTab: 'fmt', bHelp: false },
-  paletteSel: 0, statsRange: 30, statsTab: 'trend',
+  paletteSel: 0, statsRange: 30, statsTab: 'trend', statsMode: 'month', statsWeek: '', statsMonth: '', statsYear: '', statsFrom: '', statsTo: '', statsLoaded: '',
   settingsTab: 'libraries', searchQ: '', sessionExtra: 0, demoFast: true, palItems: [], palSel: 0,
   navFold: {}
 };
+function tzParts(v) {
+  var d = v instanceof Date ? v : new Date(v);
+  if (isNaN(d.getTime())) return null;
+  var tz = S.tz;
+  var f;
+  try { f = new Intl.DateTimeFormat('en-CA', { timeZone: tz || undefined, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }); } catch (e) { f = null; }
+  if (!f) return { y: d.getFullYear(), m: d.getMonth() + 1, d: d.getDate(), hh: d.getHours(), mm: d.getMinutes(), ss: d.getSeconds() };
+  var p = {}, parts = f.formatToParts(d);
+  for (var i = 0; i < parts.length; i++) p[parts[i].type] = parts[i].value;
+  return { y: +p.year, m: +p.month, d: +p.day, hh: +p.hour % 24, mm: +p.minute, ss: +p.second };
+}
 const $ = (s, r) => (r || document).querySelector(s);
 const $$ = (s, r) => [...(r || document).querySelectorAll(s)];
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -909,6 +920,22 @@ function setTheme(t) {
   $('#themeBtn').innerHTML = '<svg><use href="#i-' + (t === 'dark' ? 'sun' : 'moon') + '"/></svg>';
   try { localStorage.setItem('lantai-theme', t); } catch (e) { }
 }
+const PAL_KEYS = ['gold', 'daishan', 'zhuyue', 'jiangsha', 'zhuyan', 'yueman', 'chuji'];
+function setPalette(p) {
+  S.palette = p;
+  document.documentElement.dataset.palette = p;
+  try { localStorage.setItem('lantai-palette', p); } catch (e) { }
+}
+function themeName(p) {
+  const k = PAL_KEYS.indexOf(p) >= 0 ? p : 'gold';
+  return L.t('palette.' + k);
+}
+function modeName() {
+  return L.t(S.theme === 'dark' ? 'mode.dark' : 'mode.light');
+}
+function themeFlipToast() {
+  toast(L.t('已切换为') + modeName());
+}
 
 /* ---- 心跳（演示节奏：5s 一次，协议为 30s） ---- */
 let HB = null, hbSentAt = 0;
@@ -995,7 +1022,7 @@ const PAL_CMDS = [
   { g: L.t('页面'), t: L.t('系统信息'), run: () => go('/system') },
   { g: L.t('页面'), t: L.t('设置 · 派生缓存'), run: () => go('/settings/cache') },
   { g: L.t('页面'), t: L.t('API 接口'), admin: true, run: () => go('/protocol') },
-  { g: L.t('操作'), t: L.t('切换主题（墨金 / 宣纸）'), run: () => { setTheme(S.theme === 'dark' ? 'light' : 'dark'); toast(L.t('已切换为') + (S.theme === 'dark' ? L.t('墨金深色') : L.t('宣纸浅色'))); } },
+  { g: L.t('操作'), get t() { return L.t('theme.cmdToggle'); }, run: () => { setTheme(S.theme === 'dark' ? 'light' : 'dark'); themeFlipToast(); } },
   { g: L.t('操作'), t: L.t('扫描全部本地库'), run: () => actScanAll() },
   { g: L.t('操作'), t: L.t('立即结算所有阅读会话'), run: () => flushSessions() },
   { g: L.t('操作'), t: L.t('收起 / 展开导航'), run: () => toggleCollapse() }
@@ -1470,8 +1497,10 @@ Routes.home = (v) => {
   const H = homeHidden();
   const reading = BOOKS.filter(b => prog(b.id) && !prog(b.id).completed && !H.has(b.id)).sort((a, b) => prog(b.id).at - prog(a.id).at).slice(0, 6);
   const fedReading = A && A.continueReading && A.continueReading.length ? A.continueReading.slice(0, 6) : null;
-  const today = SESSIONS.filter(s => s.start > Date.now() - dayMs).reduce((a, s) => a + s.dur, 0) + S.sessionExtra;
-  const week = SESSIONS.filter(s => s.start > Date.now() - 7 * dayMs).reduce((a, s) => a + s.dur, 0) + S.sessionExtra;
+  const HD = (window.LantaiRuntime && LantaiRuntime.homeDays) || [];
+  const todayStr = iso(new Date()), wkFrom = iso(D(6));
+  const today = HD.filter(d => d.date === todayStr).reduce((a, d) => a + (d.durationMs || 0), 0);
+  const week = HD.filter(d => d.date >= wkFrom && d.date <= todayStr).reduce((a, d) => a + (d.durationMs || 0), 0);
   const CAT = catalogTotal();
   const byFmt = {}; BOOKS.forEach(b => { byFmt[b.profile] = (byFmt[b.profile] || 0) + 1; });
   const onlineSubs = CAT.seriesDone ? SERIES.filter(s => s.online) : [];
@@ -1547,14 +1576,29 @@ function kpi(lb, val, d, good) {
 function kvLine(k, v) { return '<div class="kv"><span class="k">' + esc(k) + '</span><span class="v">' + esc(v) + '</span></div>'; }
 function lastNDays(n) {
   const out = [];
-  for (let i = n - 1; i >= 0; i--) { const d = iso(D(i)); out.push({ d, ms: SESSIONS.filter(s => iso(new Date(s.start)) === d).reduce((a, s) => a + s.dur, 0) + (i === 0 ? S.sessionExtra : 0) }); }
+  for (let i = n - 1; i >= 0; i--) {
+    const d = iso(D(i));
+    const day = SESSIONS.filter(s => iso(new Date(s.start)) === d);
+    const extra = i === 0 ? S.sessionExtra : 0;
+    out.push({
+      d,
+      ms: day.reduce((a, s) => a + s.dur, 0) + extra,
+      readMs: day.reduce((a, s) => a + (s.readMs != null ? s.readMs : s.dur), 0) + extra,
+      listenMs: day.reduce((a, s) => a + (s.listenMs || 0), 0)
+    });
+  }
   return out;
 }
 function barsHtml(rows, big) {
   const max = Math.max(1, ...rows.map(r => r.ms));
   const peak = rows.reduce((a, b) => b.ms > a.ms ? b : a, rows[0]);
-  return '<div class="bars" style="height:' + (big ? 168 : 128) + 'px">' + rows.map(r =>
-    '<div class="b' + (r === peak && r.ms ? ' peak' : '') + '" style="height:' + Math.max(2, r.ms / max * 100) + '%"><em>' + r.d.slice(5) + ' · ' + (r.ms ? durShort(r.ms) : '0') + '</em></div>').join('') + '</div>' +
+  return '<div class="bars" style="height:' + (big ? 168 : 128) + 'px">' + rows.map(r => {
+    const rd = r.readMs != null ? r.readMs : r.ms, ls = r.listenMs || 0;
+    const p = r.ms ? Math.round(rd / r.ms * 100) : 100;
+    const bg = ls ? 'linear-gradient(to top,var(--acc),var(--acc-2) ' + p + '%,var(--info) ' + p + '%,#7fa3ba)' : '';
+    const tip = r.d.slice(5) + ' · ' + (r.ms ? durShort(r.ms) : '0') + (ls ? '（' + L.t('读书') + ' ' + durShort(rd) + ' · ' + L.t('听书') + ' ' + durShort(ls) + '）' : '');
+    return '<div class="b' + (r === peak && r.ms ? ' peak' : '') + '" style="height:' + Math.max(2, r.ms / max * 100) + '%' + (bg ? ';background:' + bg : '') + '"><em>' + tip + '</em></div>';
+  }).join('') + '</div>' +
     '<div class="xline"><span>' + rows[0].d.slice(5) + '</span><span>' + rows[Math.floor(rows.length / 2)].d.slice(5) + '</span><span>' + rows[rows.length - 1].d.slice(5) + '</span></div>';
 }
 
@@ -4079,10 +4123,10 @@ const META_ROLE_CN = {
 
 function metaDate(v) {
   if (!v) return '—';
-  const d = new Date(v);
-  if (isNaN(d.getTime())) return String(v);
-  const p = n => String(n).padStart(2, '0');
-  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  const p = tzParts(v);
+  if (!p) return String(v);
+  const q = n => String(n).padStart(2, '0');
+  return p.y + '-' + q(p.m) + '-' + q(p.d) + ' ' + q(p.hh) + ':' + q(p.mm);
 }
 
 function metaUrl(u) {
@@ -4515,7 +4559,7 @@ function bookReadingTime(id) {
   const box = $('#bookTimeBody');
   if (!box || !window.LantaiRuntime) return;
   const pad = n => String(n).padStart(2, '0');
-  const fmt = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  const fmt = d => { const p = tzParts(d); return p.y + '-' + pad(p.m) + '-' + pad(p.d); };
   const now = new Date();
   const from = new Date(Date.now() - 29 * 864e5);
   LantaiRuntime.request('api/lantai/v1/reading/books/' + id + '?from=' + fmt(from) + '&to=' + fmt(now))
@@ -5984,10 +6028,208 @@ const REASONS = [
 ];
 function sessOf(bid) { return book(bid); }
 function sessTitle(bid) { if (!bid) return L.t('全部书籍（按日汇总）'); const b = sessOf(bid); return b ? seriesOf(b).t + ' · ' + b.name : L.t('（服务端已无此书）'); }
-function ranged() {
-  const d = S.statsRange, from = Date.now() - d * dayMs;
-  return SESSIONS.filter(s => s.start >= from).concat(liveSessions.filter(x => x.dur > 0 && x.start >= from));
+function statsSpan() {
+  const now = new Date();
+  const m = S.statsMode;
+  if (m === 'week' && S.statsWeek) {
+    const d = new Date(S.statsWeek + 'T12:00:00');
+    const off = (d.getDay() + 6) % 7;
+    const mon = new Date(d.getFullYear(), d.getMonth(), d.getDate() - off);
+    const sun = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 6);
+    return { from: iso(mon), to: iso(sun) };
+  }
+  if (m === 'month' && S.statsMonth) {
+    const p = S.statsMonth.split('-'), y = +p[0], mo = +p[1];
+    return { from: iso(new Date(y, mo - 1, 1)), to: iso(new Date(y, mo, 0)) };
+  }
+  if (m === 'year' && S.statsYear) return { from: S.statsYear + '-01-01', to: S.statsYear + '-12-31' };
+  if (m === 'custom' && S.statsFrom && S.statsTo && S.statsFrom <= S.statsTo) return { from: S.statsFrom, to: S.statsTo };
+  const n = m === 'week' ? 7 : m === 'year' ? 365 : 30;
+  return { from: iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() - (n - 1))), to: iso(now) };
 }
+function statsDays() {
+  const sp = statsSpan();
+  const a = new Date(sp.from + 'T12:00:00'), b = new Date(sp.to + 'T12:00:00');
+  const out = [];
+  for (let d = new Date(a); d <= b; d.setDate(d.getDate() + 1)) {
+    const key = iso(d);
+    const day = SESSIONS.filter(s => iso(new Date(s.start)) === key);
+    out.push({ d: key, ms: day.reduce((x, s) => x + s.dur, 0), readMs: day.reduce((x, s) => x + (s.readMs != null ? s.readMs : s.dur), 0), listenMs: day.reduce((x, s) => x + (s.listenMs || 0), 0) });
+  }
+  return out;
+}
+function statsCanFwd() {
+  const t = new Date(), m = S.statsMode;
+  if (m === 'week') {
+    const cur = S.statsWeek ? new Date(S.statsWeek + 'T12:00:00') : t;
+    const mon = new Date(cur.getFullYear(), cur.getMonth(), cur.getDate() - ((cur.getDay() + 6) % 7));
+    const tm = new Date(t.getFullYear(), t.getMonth(), t.getDate() - ((t.getDay() + 6) % 7));
+    return mon.getTime() < tm.getTime();
+  }
+  if (m === 'month') {
+    const cur = S.statsMonth ? new Date(S.statsMonth + '-01T12:00:00') : t;
+    return cur.getFullYear() * 12 + cur.getMonth() < t.getFullYear() * 12 + t.getMonth();
+  }
+  if (m === 'year') return (S.statsYear ? +S.statsYear : t.getFullYear()) < t.getFullYear();
+  return false;
+}
+function statsShift(d) {
+  const t = new Date(), m = S.statsMode;
+  if (m === 'week') {
+    const cur = S.statsWeek ? new Date(S.statsWeek + 'T12:00:00') : t;
+    const mon = new Date(cur.getFullYear(), cur.getMonth(), cur.getDate() - ((cur.getDay() + 6) % 7) + d * 7);
+    const tm = new Date(t.getFullYear(), t.getMonth(), t.getDate() - ((t.getDay() + 6) % 7));
+    if (d > 0 && mon.getTime() > tm.getTime()) return;
+    S.statsWeek = iso(mon);
+  } else if (m === 'month') {
+    const cur = S.statsMonth ? new Date(S.statsMonth + '-01T12:00:00') : new Date(t.getFullYear(), t.getMonth(), 1);
+    const nxt = new Date(cur.getFullYear(), cur.getMonth() + d, 1);
+    if (d > 0 && nxt.getTime() > new Date(t.getFullYear(), t.getMonth(), 1).getTime()) return;
+    S.statsMonth = nxt.getFullYear() + '-' + String(nxt.getMonth() + 1).padStart(2, '0');
+  } else if (m === 'year') {
+    const y = (S.statsYear ? +S.statsYear : t.getFullYear()) + d;
+    if (y > t.getFullYear() || y < 2010) return;
+    S.statsYear = String(y);
+  } else return;
+  S.statsLoaded = ''; render();
+}
+function statsResetRange() {
+  if (S.statsMode === 'week') S.statsWeek = '';
+  else if (S.statsMode === 'month') S.statsMonth = '';
+  else if (S.statsMode === 'year') S.statsYear = '';
+  else { S.statsFrom = ''; S.statsTo = ''; }
+  S.statsLoaded = ''; render();
+}
+function statsCalHtml(y, mo, a, b, today) {
+  const first = new Date(y, mo, 1);
+  const off = (first.getDay() + 6) % 7;
+  const dim = new Date(y, mo + 1, 0).getDate();
+  const cells = off + dim > 35 ? 42 : 35;
+  const start = new Date(y, mo, 1 - off);
+  let h = '<div class="cal-w">' + ['一', '二', '三', '四', '五', '六', '日'].map(d => '<span>' + L.t(d) + '</span>').join('') + '</div><div class="cal-g">';
+  for (let i = 0; i < cells; i++) {
+    const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+    const k = iso(d);
+    let c = 'cal-d' + (d.getMonth() !== mo ? ' out' : '');
+    if (k === today) c += ' today';
+    if (a && k >= a && k <= (b || a)) c += ' in';
+    if (k === a || (b && k === b)) c += ' sel';
+    h += '<button type="button" class="' + c + '" data-cal="' + k + '">' + d.getDate() + '</button>';
+  }
+  return h + '</div>';
+}
+function openStatsPicker(which) {
+  const mode = S.statsMode, now = new Date(), today = iso(now), sp = statsSpan();
+  const st = { y: now.getFullYear(), m: now.getMonth(), a: '', b: '', page: 0, pending: false, pick: which || 'from' };
+  if (mode === 'month' && S.statsMonth) { const p = S.statsMonth.split('-'); st.y = +p[0]; st.m = +p[1] - 1; }
+  if (mode === 'year') {
+    const y = S.statsYear ? Math.min(+S.statsYear, now.getFullYear()) : now.getFullYear();
+    st.page = Math.max(0, Math.floor((y - 2010) / 12) * 12);
+  }
+  if (mode === 'custom') {
+    st.a = S.statsFrom || sp.from; st.b = S.statsTo || sp.to;
+    const bd = new Date((st.pick === 'to' ? st.b : st.a) + 'T12:00:00');
+    st.y = bd.getFullYear(); st.m = bd.getMonth();
+  }
+  if (mode === 'week') {
+    const bd = S.statsWeek ? new Date(S.statsWeek + 'T12:00:00') : now;
+    st.y = bd.getFullYear(); st.m = bd.getMonth();
+  }
+  const done = () => { S.statsLoaded = ''; closeModal(); render(); };
+  const applyRange = (a, b) => { S.statsFrom = a; S.statsTo = b; done(); };
+  const quick = (k, label) => '<button type="button" data-quick="' + k + '">' + label + '</button>';
+  const draw = () => {
+    let h = '<div class="cal">';
+    if (mode === 'month') {
+      h += '<div class="cal-h"><button type="button" class="cal-nav" data-nav="m-1">‹</button><b>' + st.y + '</b><button type="button" class="cal-nav" data-nav="m1"' + (st.y >= now.getFullYear() ? ' disabled' : '') + '>›</button></div><div class="cal-m">';
+      for (let i = 0; i < 12; i++) {
+        const ym = st.y + '-' + String(i + 1).padStart(2, '0');
+        const fut = st.y * 12 + i > now.getFullYear() * 12 + now.getMonth();
+        h += '<button type="button" class="' + (S.statsMonth === ym ? 'sel' : '') + '" data-mon="' + ym + '"' + (fut ? ' disabled' : '') + '>' + (i + 1) + ' ' + L.t('月') + '</button>';
+      }
+      h += '</div>';
+    } else if (mode === 'year') {
+      const base = 2010 + st.page, last = 2010 + Math.floor((now.getFullYear() - 2010) / 12) * 12;
+      h += '<div class="cal-h"><button type="button" class="cal-nav" data-nav="y-1"' + (st.page <= 0 ? ' disabled' : '') + '>‹</button><b>' + base + ' – ' + Math.min(base + 11, now.getFullYear()) + '</b><button type="button" class="cal-nav" data-nav="y1"' + (st.page >= last ? ' disabled' : '') + '>›</button></div><div class="cal-y">';
+      for (let i = 0; i < 12; i++) {
+        const y = base + i, fut = y > now.getFullYear();
+        h += '<button type="button" class="' + (String(S.statsYear) === String(y) ? 'sel' : '') + '" data-yr="' + y + '"' + (fut ? ' disabled' : '') + '>' + y + '</button>';
+      }
+      h += '</div>';
+    } else {
+      h += '<div class="cal-h"><button type="button" class="cal-nav" data-nav="d-1">‹</button><b>' + st.y + '-' + String(st.m + 1).padStart(2, '0') + '</b><button type="button" class="cal-nav" data-nav="d1"' + (st.y * 12 + st.m >= now.getFullYear() * 12 + now.getMonth() ? ' disabled' : '') + '>›</button></div>';
+      h += mode === 'week' ? statsCalHtml(st.y, st.m, sp.from, sp.to, today) : statsCalHtml(st.y, st.m, st.a, st.pending ? '' : st.b, today);
+    }
+    h += '<div class="cal-q">';
+    if (mode === 'custom') {
+      h += quick('7', L.t('近 7 天')) + quick('30', L.t('近 30 天')) + quick('90', L.t('近 90 天')) + quick('year', L.t('今年')) + quick('lastyear', L.t('去年'));
+    } else {
+      h += quick('recent', L.t('最近'));
+    }
+    $('#mBody').innerHTML = h + '</div>';
+  };
+  openModal({
+    title: L.t('选择时间'), width: 372,
+    foot: '<button class="btn" data-x>' + L.t('关闭') + '</button>',
+    after() {
+      draw();
+      $('#modal [data-x]').onclick = closeModal;
+      $('#mBody').onclick = e => {
+        const btn = e.target.closest('button'); if (!btn || btn.disabled) return;
+        if (btn.dataset.nav) {
+          const k = btn.dataset.nav;
+          if (k === 'm-1') { if (st.y > 2010) st.y--; } else if (k === 'm1') st.y++;
+          else if (k === 'y-1') st.page -= 12; else if (k === 'y1') st.page += 12;
+          else if (k === 'd-1') { st.m--; if (st.m < 0) { st.m = 11; st.y--; } }
+          else if (k === 'd1') { st.m++; if (st.m > 11) { st.m = 0; st.y++; } }
+          draw(); return;
+        }
+        if (btn.dataset.mon) { S.statsMonth = btn.dataset.mon; done(); return; }
+        if (btn.dataset.yr) { S.statsYear = btn.dataset.yr; done(); return; }
+        if (btn.dataset.quick) {
+          const q = btn.dataset.quick;
+          if (q === 'recent') { closeModal(); statsResetRange(); return; }
+          const day = n => iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() - n));
+          if (q === '7') applyRange(day(6), today);
+          else if (q === '30') applyRange(day(29), today);
+          else if (q === '90') applyRange(day(89), today);
+          else if (q === 'year') applyRange(now.getFullYear() + '-01-01', today);
+          else if (q === 'lastyear') applyRange((now.getFullYear() - 1) + '-01-01', (now.getFullYear() - 1) + '-12-31');
+          return;
+        }
+        const v = btn.dataset.cal; if (!v) return;
+        if (mode === 'week') { S.statsWeek = v; done(); return; }
+        if (mode !== 'custom') return;
+        if (st.pending || st.pick === 'to') {
+          if (v < st.a) { st.b = st.a; st.a = v; } else st.b = v;
+          applyRange(st.a, st.b);
+          return;
+        }
+        st.a = v; st.b = ''; st.pending = true; st.y = +v.slice(0, 4); st.m = +v.slice(5, 7) - 1; draw();
+      };
+    }
+  });
+}
+function statsRangeBar() {
+  const sp = statsSpan(), m = S.statsMode;
+  const mb = (k, key) => '<button type="button" class="' + (m === k ? 'on' : '') + '" data-smode="' + k + '">' + L.t(key) + '</button>';
+  let extra;
+  if (m === 'custom') {
+    extra = '<div class="rng-step">' +
+      '<button type="button" class="rng-pick" data-spick="from">' + esc(S.statsFrom || sp.from) + '</button>' +
+      '<span class="mini">→</span>' +
+      '<button type="button" class="rng-pick" data-spick="to">' + esc(S.statsTo || sp.to) + '</button></div>';
+  } else {
+    const set = m === 'week' ? !!S.statsWeek : m === 'month' ? !!S.statsMonth : !!S.statsYear;
+    extra = '<div class="rng-step">' +
+      '<button type="button" class="rng-arrow" data-sstep="-1" title="' + esc(L.t('上一页')) + '">' + ico('left') + '</button>' +
+      '<button type="button" class="rng-pick" data-spick="">' + esc(sp.from) + ' → ' + esc(sp.to.slice(5)) + '</button>' +
+      '<button type="button" class="rng-arrow" data-sstep="1" title="' + esc(L.t('下一页')) + '"' + (statsCanFwd() ? '' : ' disabled') + '>' + ico('right') + '</button>' +
+      (set ? '<button type="button" class="rng-reset" data-sreset>' + L.t('最近') + '</button>' : '') + '</div>';
+  }
+  return '<div class="seg">' + mb('week', '周') + mb('month', '月') + mb('year', '年') + mb('custom', '自定义') + '</div>' + extra;
+}
+function ranged() { return SESSIONS; }
 function agg(fn) { const m = {}; ranged().forEach(s => { const k = fn(s); m[k] = m[k] || { ms: 0, pages: 0, n: 0 }; m[k].ms += s.dur; m[k].pages += s.pages; m[k].n++; }); return m; }
 function streakDays() {
   const set = new Set(SESSIONS.map(s => iso(new Date(s.start))));
@@ -5996,19 +6238,30 @@ function streakDays() {
 }
 Routes.stats = (v, seg, qs) => {
   if (S.qsNew && qs.tab) S.statsTab = qs.tab;
+  const sp = statsSpan(), rk = sp.from + '|' + sp.to;
+  if (S.statsLoaded !== rk && window.LantaiRuntime && LantaiRuntime.loadStats) {
+    S.statsLoaded = rk;
+    LantaiRuntime.loadStats(sp.from, sp.to).then(() => { if (S.route === '/stats') render(); }).catch(() => { S.statsLoaded = ''; });
+  }
+  const days = statsDays();
   const rows = ranged(), total = rows.reduce((a, s) => a + s.dur, 0), pages = rows.reduce((a, s) => a + s.pages, 0);
+  const readMs = rows.reduce((a, s) => a + (s.readMs != null ? s.readMs : (s.mode === 'listen' ? 0 : s.dur)), 0);
+  const listenMs = rows.reduce((a, s) => a + (s.listenMs != null ? s.listenMs : (s.mode === 'listen' ? s.dur : 0)), 0);
   const active = liveSessions.filter(x => !x.flushed);
-  const todayMs = rows.filter(s => s.start > Date.now() - dayMs).reduce((a, s) => a + s.dur, 0);
+  const todayKey = iso(new Date());
+  const todayMs = rows.filter(s => iso(new Date(s.start)) === todayKey).reduce((a, s) => a + s.dur, 0);
   v.innerHTML =
     '<div class="ph"><div><h1>' + L.t('阅读统计') + '</h1><div class="sub">' + L.t('按日统计阅读时长与页数') + '</div></div>' +
-    '<div class="acts"><div class="seg">' + [7, 14, 30, 90].map(d => '<button class="' + (S.statsRange === d ? 'on' : '') + '" data-rng="' + d + '">' + d + L.t(' 日') + '</button>').join('') + '</div>' +
+    '<div class="acts">' + statsRangeBar() +
     '<button class="btn" data-flush>' + ico('bolt') + L.t('立即结算会话') + '</button>' +
     '<button class="btn" data-arch>' + ico('disk') + L.t('统计归档') + '</button>' +
     (isAdmin() ? '<button class="btn pri" data-go="/protocol">' + ico('server') + L.t('API 接口') + '</button>' : '') + '</div></div>' +
     '<div class="grid g-kpi" style="margin-bottom:20px">' +
-    kpi(L.t('区间时长'), dur(total), S.statsRange + L.t(' 日 · ') + num(rows.reduce((a, s) => a + (s.n || 0), 0)) + L.t(' 个会话'), total > 0) +
+    kpi(L.t('区间时长'), dur(total), days.length + L.t(' 日 · ') + num(rows.reduce((a, s) => a + (s.n || 0), 0)) + L.t(' 个会话'), total > 0) +
+    kpi(L.t('读书时长'), dur(readMs), L.t('文字阅读'), readMs > 0) +
+    kpi(L.t('听书时长'), dur(listenMs), L.t('语音朗读'), listenMs > 0) +
     kpi(L.t('今日'), dur(todayMs), L.t('按自然日统计'), todayMs > 0) +
-    kpi(L.t('日均'), durShort(total / S.statsRange), L.t('按区间天数平均'), true) +
+    kpi(L.t('日均'), durShort(total / Math.max(1, days.length)), L.t('按区间天数平均'), true) +
     kpi(L.t('页数'), num(pages) + '<small>' + L.t('页 / 章') + '</small>', L.t('已翻过的页数'), true) +
     kpi(L.t('连续天数'), streakDays() + '<small>' + L.t('天') + '</small>', L.t('含今天'), true) +
     '</div>' +
@@ -6022,12 +6275,18 @@ Routes.stats = (v, seg, qs) => {
     '<div class="tabs">' + STAB.map(t => '<button class="' + (S.statsTab === t[0] ? 'on' : '') + '" data-stab="' + t[0] + '">' + t[1] + '</button>').join('') + '</div>' +
     '<div id="statsBody"></div>';
   const B = $('#statsBody');
-  if (S.statsTab === 'trend') B.innerHTML = stTrend();
+  if (S.statsTab === 'trend') { B.innerHTML = stTrend(); wireHourHover(B); }
   if (S.statsTab === 'books') B.innerHTML = stBooks();
   if (S.statsTab === 'devices') B.innerHTML = stDevices();
   if (S.statsTab === 'sessions') B.innerHTML = stSessions(), loadStActive();
   if (S.statsTab === 'offline') B.innerHTML = stOffline(), wireOffline(B);
-  $$('#view [data-rng]').forEach(el => el.onclick = () => { S.statsRange = +el.dataset.rng; render(); });
+  $$('#view [data-smode]').forEach(el => el.onclick = () => {
+    if (el.dataset.smode === 'custom' && (!S.statsFrom || !S.statsTo)) { const c = statsSpan(); S.statsFrom = c.from; S.statsTo = c.to; }
+    S.statsMode = el.dataset.smode; S.statsLoaded = ''; render();
+  });
+  $$('#view [data-sstep]').forEach(el => el.onclick = () => statsShift(+el.dataset.sstep));
+  $$('#view [data-spick]').forEach(el => el.onclick = () => openStatsPicker(el.dataset.spick));
+  const rsEl = $('#view [data-sreset]'); if (rsEl) rsEl.onclick = statsResetRange;
   $$('#view [data-stab]').forEach(el => el.onclick = () => { S.statsTab = el.dataset.stab; render(); });
   const fl = $('#view [data-flush]'); if (fl) fl.onclick = () => flushSessions();
   const ar = $('#view [data-arch]'); if (ar) ar.onclick = () => archiveModal();
@@ -6071,22 +6330,90 @@ function archiveModal() {
     if ($('#modal') && $('#modal').classList.contains('on')) show(st);
   }).catch(() => { });
 }
+function lineChart(rows, h, opts) {
+  const n = rows.length || 1;
+  const max = Math.max(1, ...rows.map(r => Math.max(r.r || 0, r.l || 0)));
+  const x = i => ((i + .5) / n * 1000).toFixed(1);
+  const y = v => (100 - Math.min(1, (v || 0) / max) * 94).toFixed(1);
+  const d = key => n === 1
+    ? 'M' + x(0) + ' ' + y(rows[0][key]) + ' l0.01 0'
+    : rows.map((r, i) => (i ? 'L' : 'M') + x(i) + ' ' + y(r[key])).join(' ');
+  const hasR = rows.some(r => (r.r || 0) > 0), hasL = rows.some(r => (r.l || 0) > 0);
+  const hit = rows.map(r => '<div class="lc-c">' + (opts && opts.bare ? '' : '<span class="lc-t">' + (r.tip || '') + '</span>') + '</div>').join('');
+  return '<div class="lc' + (opts && opts.cls ? ' ' + opts.cls : '') + '" style="height:' + (h || 150) + 'px">' +
+    '<svg class="lc-svg" viewBox="0 0 1000 100" preserveAspectRatio="none">' +
+    (hasR ? '<path class="lc-ln r" d="' + d('r') + '"/>' : '') +
+    (hasL ? '<path class="lc-ln l" d="' + d('l') + '"/>' : '') +
+    '</svg><div class="lc-hit">' + hit + '</div></div>';
+}
+let stHourCards = [];
+function hourSlot(i) {
+  return String(i).padStart(2, '0') + ':00–' + String((i + 1) % 24).padStart(2, '0') + ':00';
+}
+function hourCard(i, a, peak) {
+  const top = '<div class="hdet-top"><span class="hdet-k">' + L.t(peak ? '峰值 ' : '时段') + '</span><b>' + hourSlot(i) + '</b></div>';
+  if (!a.d) return top + '<div class="mini">' + L.t('无') + '</div>';
+  const r = a.r || Math.max(0, a.d - (a.l || 0));
+  return top +
+    '<div class="hdet-grid">' +
+    '<div><span>' + L.t('累计') + '</span><b>' + durShort(a.d) + '</b></div>' +
+    '<div><span>' + L.t('日均') + '</span><b>' + durShort(a.avg) + '</b></div>' +
+    '<div><span>' + L.t('天数') + '</span><b>' + num(a.days) + L.t(' 天') + '</b></div>' +
+    '</div>' +
+    (a.l ? '<div class="hdet-split"><span><i class="dr"></i>' + L.t('读书') + ' <b>' + durShort(r) + '</b></span><span><i class="dl"></i>' + L.t('听书') + ' <b>' + durShort(a.l) + '</b></span></div>' : '');
+}
+function stHours(hs) {
+  const arr = new Array(24).fill(0).map(() => ({ d: 0, r: 0, l: 0, days: 0, avg: 0 }));
+  hs.forEach(h => { if (h.hour >= 0 && h.hour < 24) arr[h.hour] = { d: h.durationMs || 0, r: h.readDurationMs || 0, l: h.listenDurationMs || 0, days: h.days || 0, avg: h.avgDurationMs || 0 }; });
+  const best = arr.reduce((a, v, i) => v.d > arr[a].d ? i : a, 0);
+  const segs = [[L.t('凌晨'), 0], [L.t('上午'), 6], [L.t('下午'), 12], [L.t('晚间'), 18]];
+  stHourCards = arr.map((a, i) => hourCard(i, a, i === best && a.d > 0));
+  const max = Math.max(1, ...arr.map(a => a.d));
+  const H = 150;
+  const bars = arr.map((a, i) => {
+    const hpx = a.d ? Math.max(2, Math.round(a.d / max * H)) : 0;
+    const lpx = a.l ? Math.min(hpx, Math.max(1, Math.round(a.l / a.d * hpx))) : 0;
+    const rpx = hpx - lpx;
+    return '<div class="hcol' + (a.d && i === best ? ' on' : '') + '">' +
+      (hpx ? '<span class="hst" style="height:' + hpx + 'px">' +
+        (rpx ? '<i class="r" style="height:' + rpx + 'px"></i>' : '') +
+        (lpx ? '<i class="l" style="height:' + lpx + 'px"></i>' : '') + '</span>' : '') + '</div>';
+  }).join('');
+  const labels = arr.map((a, i) => '<span' + (a.d && i === best ? ' class="on"' : '') + '>' + String(i).padStart(2, '0') + '</span>').join('');
+  return '<div class="hgr lc-hour" style="height:' + H + 'px">' + bars + '</div>' +
+    '<div class="hgl">' + labels + '</div>' +
+    '<div class="hseg">' + segs.map(s => '<span>' + s[0] + ' ' + String(s[1]).padStart(2, '0') + '–' + String(s[1] + 6).padStart(2, '0') + '</span>').join('') + '</div>' +
+    '<div id="stHourDet" class="hdet">' + stHourCards[best] + '</div>' +
+    '<div class="mini" style="margin-top:7px">' + L.t('按会话开始时刻') + '</div>';
+}
+function wireHourHover(root) {
+  const det = root.querySelector('#stHourDet');
+  if (!det || !stHourCards.length) return;
+  const peak = det.innerHTML;
+  root.querySelectorAll('.lc-hour .hcol').forEach((el, i) => {
+    el.onmouseenter = () => { if (stHourCards[i]) det.innerHTML = stHourCards[i]; };
+  });
+  const lc = root.querySelector('.lc-hour');
+  if (lc) lc.onmouseleave = () => { det.innerHTML = peak; };
+}
 function stTrend() {
-  const days = lastNDays(S.statsRange), max = Math.max(1, ...days.map(d => d.ms));
+  const days = statsDays();
   const wk = [L.t('日'), L.t('一'), L.t('二'), L.t('三'), L.t('四'), L.t('五'), L.t('六')];
   const byW = [0, 0, 0, 0, 0, 0, 0]; days.forEach(d => byW[new Date(d.d + 'T12:00:00').getDay()] += d.ms);
-  const hrs = new Array(24).fill(0); ranged().forEach(s => hrs[new Date(s.start).getHours()] += s.dur);
-  const hMax = Math.max(1, ...hrs);
+  const hs = (window.LantaiRuntime && LantaiRuntime.statsSummary && LantaiRuntime.statsSummary.hours) || [];
   const best = days.reduce((a, b) => b.ms > a.ms ? b : a, days[0]);
   return '<div class="grid g-2" style="margin-bottom:20px">' +
-    '<div class="card"><div class="card-h"><h3>' + ico('chart') + L.t(' 时长分布') + '</h3><div class="r"><span class="badge">' + num(days.length) + L.t(' 天') + '</span></div></div>' +
-    barsHtml(days, true) + '<div class="xline"><span>' + days[0].d + '</span><span>' + L.t('峰值 ') + esc(best.d.slice(5)) + ' · ' + durShort(best.ms) + '</span><span>' + days[days.length - 1].d + '</span></div>' +
+    '<div class="card"><div class="card-h"><h3>' + ico('chart') + L.t(' 时长分布') + '</h3><div class="r"><span class="badge">' + num(days.length) + L.t(' 天') + '</span><span class="mini" style="margin-left:10px"><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:var(--acc);vertical-align:middle"></i> ' + L.t('读书') + ' <i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:var(--info);vertical-align:middle"></i> ' + L.t('听书') + '</span></div></div>' +
+    lineChart(days.map(d => ({
+      ms: d.ms, r: d.readMs || 0, l: d.listenMs || 0,
+      tip: d.d.slice(5) + ' · ' + (d.ms ? durShort(d.ms) : '0') + (d.listenMs ? '（' + L.t('读书') + ' ' + durShort(d.readMs) + ' · ' + L.t('听书') + ' ' + durShort(d.listenMs) + '）' : '')
+    })), 168) +
+    '<div class="xline"><span>' + days[0].d + '</span><span>' + L.t('峰值 ') + esc(best.d.slice(5)) + ' · ' + durShort(best.ms) + '</span><span>' + days[days.length - 1].d + '</span></div>' +
     '<div class="hr"></div><div class="rowflex">' +
     '<div class="ring" style="--v:' + Math.round(days.filter(d => d.ms > 0).length / days.length * 100) + '"><b>' + Math.round(days.filter(d => d.ms > 0).length / days.length * 100) + '%</b></div>' +
     '<div><div style="font-size:13.5px;margin-bottom:4px">' + L.t('有效阅读日占比') + '</div><div class="mini">' + days.filter(d => d.ms > 0).length + ' / ' + days.length + L.t(' 天有阅读记录。') + '</div></div></div></div>' +
-    '<div class="card"><div class="card-h"><h3>' + ico('clock') + L.t(' 时段偏好') + '</h3><span class="hint">' + L.t('按会话开始时刻') + '</span></div>' +
-    '<div class="bars" style="height:104px">' + hrs.map((h, i) => '<div class="b" style="height:' + Math.max(2, h / hMax * 100) + '%;opacity:' + (h ? .9 : .25) + '"><em>' + i + ':00 · ' + (h ? durShort(h) : L.t('无')) + '</em></div>').join('') + '</div>' +
-    '<div class="xline"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>' +
+    '<div class="card"><div class="card-h"><h3>' + ico('clock') + L.t(' 时段偏好') + '</h3><div class="r"><span class="mini"><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:var(--acc);vertical-align:middle"></i> ' + L.t('读书') + ' <i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:var(--info);vertical-align:middle"></i> ' + L.t('听书') + '</span></div></div>' +
+    stHours(hs) +
     '<div class="hr"></div>' + byW.map((m, i) => '<div class="hbar"><span class="nm">' + L.t('周') + wk[i] + '</span><span class="tr"><i style="width:' + (m / Math.max(1, Math.max(...byW)) * 100) + '%"></i></span><span class="vv">' + durShort(m) + '</span></div>').join('') +
     '</div></div>';
 }
@@ -6094,22 +6421,27 @@ function stBooks() {
   const srv = (window.LantaiRuntime && LantaiRuntime.statsSummary && LantaiRuntime.statsSummary.books) || [];
   const m = agg(s => s.book);
   const arr = (srv.length
-    ? srv.map(b => ({ id: b.bookId, t: book(b.bookId) ? sessTitle(b.bookId) : (b.bookName || L.t('（服务端已无此书）')), ms: b.durationMs || 0, pages: b.pagesRead || 0, n: b.sessionCount || 0 }))
-    : Object.keys(m).map(k => ({ id: k, t: sessTitle(k), ms: m[k].ms, pages: m[k].pages, n: m[k].n }))
+    ? srv.map(b => ({ id: b.bookId, t: book(b.bookId) ? sessTitle(b.bookId) : (b.bookName || L.t('（服务端已无此书）')), ms: b.durationMs || 0, rd: b.readDurationMs || 0, ls: b.listenDurationMs || 0, pages: b.pagesRead || 0, n: b.sessionCount || 0 }))
+    : Object.keys(m).map(k => ({ id: k, t: sessTitle(k), ms: m[k].ms, rd: null, ls: null, pages: m[k].pages, n: m[k].n }))
   ).sort((a, b) => b.ms - a.ms);
-  const max = Math.max(1, ...arr.map(a => a.ms));
+  const rank = (key, title) => {
+    const list = arr.filter(a => (a[key] || 0) > 0).sort((a, b) => (b[key] || 0) - (a[key] || 0)).slice(0, 10);
+    const mx = Math.max(1, ...list.map(a => a[key] || 0));
+    return '<div class="card"><div class="card-h"><h3>' + ico('book') + ' ' + L.t(title) + '</h3><span class="hint">' + L.t('跨设备合并统计') + '</span></div>' +
+      (list.length ? list.map(a => '<div class="hbar"><span class="nm" title="' + esc(a.t) + '">' + esc(a.t) + '</span><span class="tr"><i style="width:' + ((a[key] || 0) / mx * 100) + '%"></i></span><span class="vv">' + durShort(a[key] || 0) + '</span></div>').join('') : '<div class="mini">—</div>') + '</div>';
+  };
   return '<div class="grid g-2" style="margin-bottom:20px">' +
-    '<div class="card"><div class="card-h"><h3>' + ico('book') + L.t(' 时长 Top 10') + '</h3><span class="hint">' + L.t('跨设备合并统计') + '</span></div>' +
-    arr.slice(0, 10).map(a => '<div class="hbar"><span class="nm" title="' + esc(a.t) + '">' + esc(a.t) + '</span>' +
-      '<span class="tr"><i style="width:' + (a.ms / max * 100) + '%"></i></span><span class="vv">' + durShort(a.ms) + '</span></div>').join('') + '</div>' +
+    rank('ms', ' 时长 Top 10') + rank('rd', '读书时长 Top 10') + rank('ls', '听书时长 Top 10') +
     '<div class="card"><div class="card-h"><h3>' + ico('layers') + L.t(' 按格式管线') + '</h3></div>' +
     (() => { const g = {}; arr.forEach(a => { const b = sessOf(a.id); const k = b ? b.profile : 'ONLINE'; g[k] = (g[k] || 0) + a.ms; }); const mx = Math.max(1, ...Object.values(g)); const lab = { DIVINA: L.t('固定版式 · 页图'), PDF: L.t('PDF 渲染'), EPUB: L.t('EPUB 重排'), TXT: L.t('TXT 章节随机读'), UNSUPPORTED: L.t('降级显示') };
       return Object.keys(g).sort((a, b) => g[b] - g[a]).map(k => '<div class="hbar"><span class="nm">' + esc(lab[k] || k) + '</span><span class="tr"><i style="width:' + (g[k] / mx * 100) + '%"></i></span><span class="vv">' + durShort(g[k]) + '</span></div>').join(''); })() +
     '<div class="note" style="margin-top:12px">' + L.t('文字型书籍的「页」按章节计，与图片页数不是同一尺度。') + '</div></div></div>' +
     '<div class="card"><div class="card-h"><h3>' + ico('list') + L.t(' 明细') + '</h3><div class="r"><span class="badge">' + arr.length + L.t(' 本') + '</span></div></div>' +
-    '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>' + L.t('书') + '</th><th class="num">' + L.t('会话') + '</th><th class="num">' + L.t('页数') + '</th><th class="num">' + L.t('时长') + '</th><th>' + L.t('最近位置') + '</th><th></th></tr></thead><tbody>' +
+    '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>' + L.t('书') + '</th><th class="num">' + L.t('会话') + '</th><th class="num">' + L.t('页数') + '</th><th class="num">' + L.t('读书') + '</th><th class="num">' + L.t('听书') + '</th><th class="num">' + L.t('时长') + '</th><th>' + L.t('最近位置') + '</th><th></th></tr></thead><tbody>' +
     arr.map(a => { const p = prog(a.id), b = sessOf(a.id); return '<tr class="click" data-open="' + (b ? b.id : '') + '"><td>' + esc(a.t) + '</td>' +
-      '<td class="num mono">' + a.n + '</td><td class="num mono">' + num(a.pages) + '</td><td class="num mono">' + dur(a.ms) + '</td>' +
+      '<td class="num mono">' + a.n + '</td><td class="num mono">' + num(a.pages) + '</td>' +
+      '<td class="num mono">' + (a.rd != null ? dur(a.rd) : '—') + '</td><td class="num mono">' + (a.ls != null ? dur(a.ls) : '—') + '</td>' +
+      '<td class="num mono">' + dur(a.ms) + '</td>' +
       '<td class="mini mono">' + (p ? p.page + '/' + p.pages : '—') + '</td>' +
       '<td style="text-align:right">' + (p ? '<button class="btn xs" data-readbook="' + (b ? b.id : a.id) + '">' + ico('play') + L.t('继续') + '</button>' : '<span class="mini">' + L.t('无进度') + '</span>') + '</td></tr>'; }).join('') +
     '</tbody></table></div></div>';
@@ -8413,7 +8745,8 @@ function tzLocal(s) {
   const d = new Date(raw.slice(0, 19).replace(' ', 'T') + 'Z');
   if (isNaN(d.getTime())) return raw.replace('T', ' ').slice(0, 19);
   const p = n => String(n).padStart(2, '0');
-  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+  const t = tzParts(d);
+  return t.y + '-' + p(t.m) + '-' + p(t.d) + ' ' + p(t.hh) + ':' + p(t.mm) + ':' + p(t.ss);
 }
 function fmtDur(ms) {
   const n = Number(ms) || 0;
@@ -8618,7 +8951,9 @@ function wireSt(B, t) {
   });
   B.querySelectorAll('[data-hb]').forEach(el => el.onclick = () => { CFG.heartbeat = +el.dataset.hb; savePrefs({ heartbeat: CFG.heartbeat }); toast(L.t('记录间隔 → ') + el.dataset.hb + L.t(' 秒')); render(); });
   B.querySelectorAll('[data-idle]').forEach(el => el.onclick = () => { CFG.idleCap = +el.dataset.idle; savePrefs({ idleCap: CFG.idleCap }); toast(L.t('空闲判定 ') + el.dataset.idle + L.t(' 秒')); render(); });
-  B.querySelectorAll('[data-theme2]').forEach(el => el.onclick = () => { setTheme(el.dataset.theme2); toast(L.t('已切换为') + (S.theme === 'dark' ? L.t('墨金深色') : L.t('宣纸浅色'))); render(); });
+  B.querySelectorAll('[data-p2]').forEach(el => el.onclick = () => { setPalette(el.dataset.p2); toast(L.t('已切换为') + themeName(S.palette)); render(); });
+  B.querySelectorAll('[data-mode]').forEach(el => el.onclick = () => { if (S.theme !== el.dataset.mode) { setTheme(el.dataset.mode); themeFlipToast(); render(); } });
+  B.querySelectorAll('[data-tzset]').forEach(el => el.onchange = () => { S.tz = el.value; savePrefs({ tz: el.value }); render(); });
   B.querySelectorAll('[data-fsbrowse]').forEach(el => el.onclick = () => {
     const box = B.querySelector('#' + el.dataset.fsbrowse), inp = B.querySelector('#' + el.dataset.fsinput);
     if (!box || !inp) return;
@@ -8790,7 +9125,7 @@ const AUDIT_RES = { USER: L.t('用户'), LIBRARY: L.t('书库'), SERIES: L.t('�
 const AUDIT_VERB = { CREATE: L.t('新建'), UPDATE: L.t('修改'), DELETE: L.t('删除'), EXECUTE: L.t('执行'), SCAN: L.t('扫描'), RESTORE: L.t('恢复'), PASSWORD_CHANGE: L.t('改密') };
 const AUDIT_GROUP = { USER: L.t('账户'), LIBRARY: L.t('内容'), SERIES: L.t('内容'), BOOK: L.t('内容'), COLLECTION: L.t('内容'), READLIST: L.t('内容'), ONLINE: L.t('内容'), SCRAPE: L.t('内容'), TRANSIENT_BOOK: L.t('内容'), ANNOUNCEMENT: L.t('内容'), FONT: L.t('内容'), SYNC_POINT: L.t('内容'), PAGE_HASH: L.t('内容'), HISTORICAL_EVENT: L.t('内容') };
 let auditRows = null, auditErr = '', auditBusy = false, auditPage = 0, auditSize = 50, auditTotal = 0, auditPages = 1;
-const auditAt = v => { const d = new Date(v); return isNaN(d.getTime()) ? '' : d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + ' ' + d.toTimeString().slice(0, 5); };
+const auditAt = v => { const p = tzParts(v); return p ? p.y + '-' + String(p.m).padStart(2, '0') + '-' + String(p.d).padStart(2, '0') + ' ' + String(p.hh).padStart(2, '0') + ':' + String(p.mm).padStart(2, '0') : ''; };
 const auditGroup = a => AUDIT_GROUP[a.targetType] || L.t('系统');
 function auditCn(a) {
   const m = /^([A-Z0-9_]+?)_(PASSWORD_CHANGE|CREATE|UPDATE|DELETE|EXECUTE|SCAN|RESTORE|OTHER_[A-Z]+)$/.exec(a.action || '');
@@ -8882,24 +9217,38 @@ function stAppearance() {
     '<select class="inp" data-langset style="max-width:260px">' + L.langs().map(x => '<option value="' + x.code + '"' + (L.lang() === x.code ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select>' +
     '<div class="note" style="margin-top:12px">' + L.t('set.languageNote') + ' ' + L.t('set.languageScope') + '</div></div>' +
     '<div class="grid g-2">' +
-    '<div class="card"><div class="card-h"><h3>' + ico('sun') + L.t(' 主题') + '</h3></div>' +
-    '<div class="grid" style="grid-template-columns:1fr 1fr;gap:14px">' +
-    [['dark', L.t('墨金'), '#121313', '#C9A24B', L.t('默认 · 深色底 + 金线')], ['light', L.t('宣纸'), '#f2eee3', '#8a6b23', L.t('浅色底 · 长时阅读')]]
-      .map(t => '<div class="card flat" style="padding:0;overflow:hidden;border:1px solid ' + (S.theme === t[0] ? 'var(--acc)' : 'var(--line)') + ';cursor:pointer" data-theme2="' + t[0] + '">' +
-        '<div style="height:96px;background:' + t[2] + ';display:grid;place-items:center">' +
-        '<div style="width:60%;height:52%;border-radius:8px;background:' + t[2] + ';border:1px solid ' + t[3] + ';display:grid;place-items:center;gap:4px">' +
-        '<span style="color:' + t[3] + ';font-family:var(--f-disp);letter-spacing:2px">' + t[1] + '</span></div></div>' +
-        '<div style="padding:11px 13px"><div class="rowflex"><b style="font-size:13px">' + t[1] + '</b>' +
-        (S.theme === t[0] ? '<span class="badge ok" style="margin-left:auto">' + L.t('当前') + '</span>' : '<span class="mini" style="margin-left:auto">' + L.t('点击切换') + '</span>') + '</div>' +
-        '<div class="mini" style="margin-top:5px">' + t[4] + '</div></div></div>').join('') + '</div>' +
-    '<div class="hr"></div><div class="note">' + L.t('深色适合夜间，浅色适合长时间阅读。') + '</div></div>' +
+    '<div class="card"><div class="card-h"><h3>' + ico('sun') + L.t('set.theme') + '</h3></div>' +
+    '<div class="modeseg-row"><span class="mini" style="font-weight:600">' + L.t('set.modeLabel') + '</span>' +
+    '<div class="modeseg">' +
+    '<button class="msbtn' + (S.theme === 'dark' ? ' on' : '') + '" data-mode="dark">' + ico('moon') + L.t('mode.dark') + '</button>' +
+    '<button class="msbtn' + (S.theme === 'light' ? ' on' : '') + '" data-mode="light">' + ico('sun') + L.t('mode.light') + '</button>' +
+    '</div></div>' +
+    '<div class="hr"></div>' +
+    '<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px">' +
+    PAL_KEYS.map(p => { const sel = S.palette === p; return '<div class="card flat' + (sel ? ' sel' : '') + '" style="padding:0;overflow:hidden;cursor:pointer;position:relative" data-p2="' + p + '">' +
+      '<div class="tcface"><i class="hd"></i><i class="hl"></i>' +
+      '<span class="tcname">' + themeName(p) + '</span>' +
+      (sel ? '<span class="badge ok" style="position:absolute;top:8px;right:8px">' + L.t('当前') + '</span>' : '') +
+      '</div></div>'; }).join('') + '</div>' +
+    '<div class="hr"></div><div class="note">' + L.t('set.themeNote') + '</div></div>' +
     '<div class="card"><div class="card-h"><h3>' + ico('grid') + L.t(' 布局与阅读偏好') + '</h3></div>' +
     swRow2(L.t('导航默认收起（64px 图标条）'), 'nav.collapsed', S.collapsed) +
     swRow2(L.t('紧凑列表密度'), 'ui.dense', CFG.dense) +
     '<div class="hr"></div><div class="mini" style="margin-bottom:8px">' + L.t('阅读器默认值（下次打开生效）') + '</div>' +
     '<div class="mono mini" style="line-height:1.9">' + L.t('字体 · 原书 / 5 种内置中文字体') + '<br>' + L.t('字号 ') + RPRE.size + L.t('% · 行距 ') + RPRE.line + L.t(' · 边距 ') + RPRE.margin + L.t('px · 栏数 ') + RPRE.cols + '<br>' + L.t('图片：缩放 ') + RPRE.zoom + '% · ' + (RPRE.twoPage ? L.t('双页') : L.t('单页')) + '</div>' +
     '<div class="hr"></div>' +
-    kvLine(L.t('时区'), (function () { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { return CFG.tz; } })()) +
+    (function () {
+      let sysTz = '';
+      try { sysTz = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { sysTz = CFG.tz; }
+      let zones = null;
+      try { zones = Intl.supportedValuesOf ? Intl.supportedValuesOf('timeZone') : null; } catch (e) { zones = null; }
+      if (!zones || !zones.length) return kvLine(L.t('set.timezone'), sysTz || CFG.tz);
+      const opts = ['<option value=""' + (S.tz ? '' : ' selected') + '>' + esc(L.t('set.timezoneSys')) + ' · ' + esc(sysTz || CFG.tz) + '</option>'];
+      zones.forEach(z => opts.push('<option value="' + esc(z) + '"' + (S.tz === z ? ' selected' : '') + '>' + esc(z) + '</option>'));
+      if (S.tz && zones.indexOf(S.tz) < 0) opts.push('<option value="' + esc(S.tz) + '" selected>' + esc(S.tz) + '</option>');
+      return '<div class="kv"><span class="k">' + esc(L.t('set.timezone')) + '</span><span class="v"><select class="inp" data-tzset style="max-width:260px">' + opts.join('') + '</select></span></div>';
+    })() +
+    '<div class="mini" style="margin-top:10px">' + L.t('set.timezoneNote') + '</div>' +
     '</div></div>';
 }
 let sysSettings = null, sysSettingsErr = '', sysSettingsBusy = false;
@@ -9023,10 +9372,10 @@ function loadMemStatus(force, silent) {
 }
 function memWhen(iso) {
   if (!iso) return L.t('从未');
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return '—';
-  const p = n => String(n).padStart(2, '0');
-  return p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  const p = tzParts(iso);
+  if (!p) return '—';
+  const q = n => String(n).padStart(2, '0');
+  return q(p.m) + '-' + q(p.d) + ' ' + q(p.hh) + ':' + q(p.mm);
 }
 function memRow(label, key, kind, val, hint) {
   const ctl = kind === 'bool'
@@ -9944,7 +10293,8 @@ function tokenExpiryText(k) {
 }
 function tokenLocalStamp(d) {
   const p = n => String(n).padStart(2, '0');
-  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+  const t = tzParts(d);
+  return t.y + '-' + p(t.m) + '-' + p(t.d) + 'T' + p(t.hh) + ':' + p(t.mm) + ':' + p(t.ss);
 }
 function loadTokens() {
   if (!window.LantaiRuntime) { apiTokensErr = L.t('后端不可用'); return; }
@@ -10783,7 +11133,7 @@ function bootTop() {
     if (e.key === 'Enter') { const q = e.target.value.trim(); gsClose(); e.target.value = ''; if (q) go('/search?q=' + encodeURIComponent(q)); }
     if (e.key === 'Escape') { e.target.value = ''; gsClose(); e.target.blur(); }
   };
-  $('#themeBtn').onclick = () => { setTheme(S.theme === 'dark' ? 'light' : 'dark'); if (S.route.startsWith('/settings')) render(); };
+  $('#themeBtn').onclick = () => { setTheme(S.theme === 'dark' ? 'light' : 'dark'); themeFlipToast(); if (S.route.startsWith('/settings')) render(); };
   $('#collapseBtn').onclick = () => { toggleCollapse(); if (S.route.startsWith('/settings')) render(); };
   $('#mobNav').onclick = () => toggleCollapse();
   $('#taskBtn').onclick = openTasks;
@@ -10832,6 +11182,7 @@ function bootTop() {
   };
 }
 try { const st = localStorage.getItem('lantai-theme'); if (st) S.theme = st; } catch (e) { }
+try { const sp = localStorage.getItem('lantai-palette'); S.palette = PAL_KEYS.indexOf(sp) >= 0 ? sp : 'gold'; } catch (e) { }
 try {
   const pr = JSON.parse(localStorage.getItem('lantai-prefs') || '{}');
   if (pr && typeof pr === 'object') {
@@ -10841,10 +11192,12 @@ try {
     if (typeof pr.collapsed === 'boolean') S.collapsed = pr.collapsed;
     if (pr.navFold && typeof pr.navFold === 'object') S.navFold = pr.navFold;
     if (pr.dense) { CFG.dense = true; document.body.classList.add('dense'); }
+    if (typeof pr.tz === 'string') S.tz = pr.tz;
   }
 } catch (e) { }
 document.documentElement.lang = S.lang;
 document.documentElement.dataset.theme = S.theme;
+document.documentElement.dataset.palette = S.palette;
 bootHtml();
 bootTop();
 paintBell();

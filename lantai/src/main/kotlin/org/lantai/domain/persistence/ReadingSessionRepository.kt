@@ -24,4 +24,6 @@ interface ReadingSessionRepository {
     userId: String,
     cutoff: LocalDateTime,
   ): Int
+
+  fun deleteById(id: String): Int
 }

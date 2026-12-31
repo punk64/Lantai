@@ -15,4 +15,5 @@ data class ReadingStatsDaily(
   val sessionCount: Int = 0,
   val lastReadAt: LocalDateTime? = null,
   val mode: String = "read",
+  val incognito: Boolean = false,
 )

@@ -246,7 +246,7 @@
     if (CS.session && settle !== false) {
       CS.session.end = Date.now();
       pushSession(CS.session);
-      req('api/lantai/v1/reading/stop', { method: 'POST', body: { bookId: id, deviceId: 'webui' } }).catch(function () { });
+      req('api/lantai/v1/reading/stop', { method: 'POST', body: { bookId: id, deviceId: 'webui', mode: 'read', endedAt: new Date(CS.session.end).toISOString() } }).catch(function () { });
       toast(T('rd.toast.closed', { dur: dur(CS.session.dur), page: CS.page }), 'ok');
     }
     CS.session = null;
@@ -1681,7 +1681,7 @@
       pushSession(CS.session);
       req('api/lantai/v1/reading/heartbeat', {
         method: 'POST',
-        body: { bookId: CS.bookId, page: CS.page, deviceId: 'webui', deviceName: L.t('网页端'), client: 'lantai-webui' }
+        body: { bookId: CS.bookId, page: CS.page, deviceId: 'webui', deviceName: L.t('网页端'), client: 'lantai-webui', mode: 'read', elapsedMs: CS.session.dur, startedAt: new Date(CS.session.start).toISOString() }
       }).catch(function () { });
     }, 30000);
   }

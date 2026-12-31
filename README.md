@@ -2,7 +2,8 @@
 
 <h3 align="center">
   <a href="https://github.com/punk64/LantaiReader-Android">安卓客户端 · https://github.com/punk64/LantaiReader-Android</a><br>
-  <a href="https://github.com/punk64/LantaiReader-hmos">鸿蒙客户端 · https://github.com/punk64/LantaiReader-hmos</a>
+  <a href="https://github.com/punk64/LantaiReader-hmos">鸿蒙客户端 · https://github.com/punk64/LantaiReader-hmos</a><br>
+  <a href="https://github.com/punk64/LantaiReader-iOS">iOS 客户端 · https://github.com/punk64/LantaiReader-iOS</a>
 </h3>
 
 > 官方仓库：<https://github.com/punk64/Lantai>
@@ -24,11 +25,19 @@
 
 **V1.0.0 之前均为测试版本。** 期间的功能升级与调整会尽量不破坏已有数据结构，改动重点放在界面修复与使用体验优化；确需跨版本的破坏性变更时会单独说明并提供迁移路径。
 
-当前版本 **0.8.1**，在 0.8.0 基础上补朗读语气。本版只提供升级包 `Lantai-0.8.1-upgrade.zip`（在线升级或替换 jar）；镜像与单文件仍是 0.8.0 —— `lantai:0.8.0-alpine` / `lantai:0.8.0-ubuntu`（`docker load -i` 后由 compose 引用）、`lantai-0.8.0.jar`，同属仓库首个公开发行版。两个镜像的 ENTRYPOINT 都写死了 `-Djava.net.preferIPv4Stack=true`，ubuntu 版内置 `ENV TZ=Asia/Shanghai`。
+当前版本 **0.9.0**，核心是 WebUI 外观体系：7 套主题（鎏金 / 黛山 / 竹月 / 绛纱 / 新春 / 望舒 / 霁青），明暗模式独立开关，节日主题带整套组件形态。0.8 系列在同一版本线上补齐了自动整理、阅读统计升级（读书 / 听书分模式）与隐身阅读。本版只提供升级包 `Lantai-0.9.0-upgrade.zip`（在线升级或替换 jar）；镜像与单文件仍是 0.8.0 —— `lantai:0.8.0-alpine` / `lantai:0.8.0-ubuntu`（`docker load -i` 后由 compose 引用）、`lantai-0.8.0.jar`，同属仓库首个公开发行版。两个镜像的 ENTRYPOINT 都写死了 `-Djava.net.preferIPv4Stack=true`，ubuntu 版内置 `ENV TZ=Asia/Shanghai`。
 
 从 0.7.3 及更早版本升级：启动时会自动对齐 `flyway_schema_history` 中 `20261113090000` 的旧校验和，无需手工改库。反向降级到 0.7.5 或更早版本会因该校验和已被改写而启动失败。
 
 **功能改造已接近尾声。** 后续开发不太可能再引入对数据结构有破坏性的改动，项目转入长期测试阶段：以确认稳定性、修复现存缺陷为主。在此期间，欢迎在遵守所在地法律法规及本项目[使用边界](#使用边界)的前提下参与开发第三方插件库，拓展项目功能；插件由其作者独立维护，本项目不提供、不审核、不分发。
+
+## 界面预览
+
+![兰台界面总览（鎏金 / 新春）](docs/screenshots/poster-main.jpg)
+
+![七套主题色系](docs/screenshots/poster-themes.jpg)
+
+截图来自使用虚构书库数据的演示实例，版本 0.9.0。
 
 ## 与 Komga 的关系
 
@@ -40,7 +49,7 @@
 | 分叉日期 | 2026-10-30 |
 | 上游同步 | **已于 2026-10-31 终止**。包名、配置前缀、模块目录、类名全部改名，与上游代码偏离，不再 merge |
 | 继承自 Komga | 书库/系列/书籍数据模型、文件扫描与元数据解析、页流与缩略图、OPDS v1/v2、Kobo Sync、KOReader Sync、WebPub、权限与多用户体系 |
-| 兰台新增或重写 | 网页前端（零依赖自研）、EPUB/TXT 阅读器、上游 Komga 服务端接入（不附带任何插件或地址）、豆瓣/AniList 刮削、阅读时长统计、批注与书签、待读标记、书内全文搜索、TTS 逐句高亮、39 种界面语言、秒开加载模型 |
+| 兰台新增或重写 | 网页前端（零依赖自研）、EPUB/TXT 阅读器、上游 Komga 服务端接入（不附带任何插件或地址）、豆瓣/AniList 刮削、外观主题系统（7 主题 × 明暗模式）、自动整理、阅读统计（读书 / 听书分模式）、隐身阅读、批注与书签、待读标记、书内全文搜索、TTS 逐句高亮、39 种界面语言、秒开加载模型 |
 | 与上游的完整差异 | 见 `FORK_BASE.md` |
 
 ## 能力
@@ -53,10 +62,29 @@
 | 待读 | 书籍与系列均可加入待读清单，首页独立分组展示；与阅读状态互不影响，不改变已读 / 未读 |
 | 在线源 | 把上游 Komga 服务端接入为在线源，其书库、系列、章节与页图合并进本书库；**不预置、不提供、不维护任何第三方插件或内容** |
 | 元数据 | 豆瓣读书 + AniList 搜索匹配，冲突逐字段核对；刮削名单可导出为 JSON / CSV，外部填好后导入回写，也可通过刮削令牌接入外部程序 |
-| 统计 | 阅读时长明细 + 日聚合，网页心跳与客户端自报双通道 |
+| 统计 | 阅读时长与页数按读书 / 听书分模式统计，含区间汇总（周 / 月 / 年 / 自定义）、时段分布与书目排行；网页心跳与客户端自报双通道 |
+| 整理 | 按元数据规则把书库文件归档到目标库：同卷硬链接、跨卷复制，可删除源文件；任务队列异步执行 |
+| 外观 | 7 套主题色系（见[外观主题](#外观主题)）；夜间 / 日间由独立开关切换；显示时区可自选 |
+| 隐私 | 隐身阅读：书籍或系列设为隐身后不在首页展示，也不计入阅读统计 |
 | 协议 | OPDS v1 / v2、Kobo Sync、KOReader Sync、WebPub |
 | 账号 | 多用户、角色权限、子账户、一次性密码重置 |
 | 界面 | 39 种语言，默认简体中文 |
+
+## 外观主题
+
+7 套主题色系，在「设置 → 外观」即时切换；夜间 / 日间是独立开关，不占主题档位。
+
+| 主题 | 基调 | 说明 |
+|---|---|---|
+| 鎏金 | 黑金 | 常驻。默认主题 |
+| 黛山 | 蓝灰 | 常驻 |
+| 竹月 | 青绿 | 常驻 |
+| 绛纱 | 赭红 | 常驻 |
+| 新春 | 朱红金 | 节日（新春）。灯笼、流苏与金框 |
+| 望舒 | 月夜 | 节日（中秋）。满月与星河 |
+| 霁青 | 霜雪 | 节日（冬至）。霜枝霜晶与烛光 |
+
+三套节日主题除配色外，还成套重塑卡片、按钮、标题、侧栏、面板与进度条等组件的形态；设置页以 7 张整幅插画主题卡呈现。
 
 ## 界面语言
 
@@ -82,7 +110,7 @@
 
 ### 适配进度
 
-以英文词条全集 3807 条为基准，截至 2026-11-15，39 种语言（含英语 `en`、简体中文 `zh-Hans`、繁体中文 `zh-Hant`）全部达到 3807/3807，覆盖率 100%，无缺口词条。
+以英文词条全集 3907 条为基准，截至 2026-12-31，39 种语言（含英语 `en`、简体中文 `zh-Hans`、繁体中文 `zh-Hant`）全部达到 3907/3907，覆盖率 100%，无缺口词条。
 
 ### 关于译文
 
@@ -105,7 +133,7 @@ gradle/                  Gradle Wrapper
 
 前端不用框架，也不依赖任何 npm 包，构建脚本是仓库内的 `lantai-webui-v2/build.js`。
 
-手机端（安卓 / 鸿蒙）不在本仓库，见[客户端](#客户端)。
+手机端（安卓 / 鸿蒙 / iOS）不在本仓库，见[客户端](#客户端)。
 
 ## 环境需求
 
@@ -312,14 +340,15 @@ docker compose -f docker-compose.full.yml logs -f lantai
 
 ## 客户端
 
-手机端与鸿蒙端各自独立成库，不随本仓库分发：
+手机端各端独立成库，不随本仓库分发：
 
 | 端 | 仓库 | 技术栈 |
 |---|---|---|
 | 安卓 | [punk64/LantaiReader-Android](https://github.com/punk64/LantaiReader-Android) | Kotlin · Jetpack Compose |
 | 鸿蒙 | [punk64/LantaiReader-hmos](https://github.com/punk64/LantaiReader-hmos) | ArkTS · ArkUI |
+| iOS | [punk64/LantaiReader-iOS](https://github.com/punk64/LantaiReader-iOS) | Swift |
 
-两端通过 `api/lantai/v1/**` 与本文档所述服务端通信。
+各端通过 `api/lantai/v1/**` 与本文档所述服务端通信。
 
 ## 不在本仓库的内容
 
@@ -333,7 +362,7 @@ docker compose -f docker-compose.full.yml logs -f lantai
 
 ## 效果预览说明
 
-本项目效果预览仅由 AI 生成演示文本，不代表任何真实媒体内容，也不指代任何版权物，如果重名，纯属巧合，仅证明该名称词条在 AI 数据库中属于热门词汇。
+README 与界面截图中的书库数据均为程序生成的虚构样张（书名、作者、封面、阅读记录），来自一个独立的演示实例，不代表任何真实媒体内容，也不指代任何版权物；如有重名纯属巧合。
 
 ## 在线源与责任
 

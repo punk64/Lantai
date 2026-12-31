@@ -2,7 +2,8 @@
 
 <h3 align="center">
   <a href="https://github.com/punk64/LantaiReader-Android">Android client · https://github.com/punk64/LantaiReader-Android</a><br>
-  <a href="https://github.com/punk64/LantaiReader-hmos">HarmonyOS client · https://github.com/punk64/LantaiReader-hmos</a>
+  <a href="https://github.com/punk64/LantaiReader-hmos">HarmonyOS client · https://github.com/punk64/LantaiReader-hmos</a><br>
+  <a href="https://github.com/punk64/LantaiReader-iOS">iOS client · https://github.com/punk64/LantaiReader-iOS</a>
 </h3>
 
 > Official repository: <https://github.com/punk64/Lantai>
@@ -26,6 +27,14 @@ The name comes from *Lantai* (兰台), the imperial library and archive of Han-d
 
 **Feature work is close to finished.** Further development is unlikely to introduce changes that break existing data structures, and the project is moving into a long-term testing phase: confirming stability and fixing existing defects. During this phase, contributions to third-party plugin repositories are welcome — provided they respect the laws of your jurisdiction and the [terms of use](#terms-of-use) below — to extend the project's capabilities. Plugins are maintained by their own authors; this project does not provide, review or distribute them.
 
+## Preview
+
+![Lantai interface overview (Gilded / New Spring)](docs/screenshots/poster-main.jpg)
+
+![Seven theme palettes](docs/screenshots/poster-themes.jpg)
+
+Screenshots come from a demo instance with fabricated library data, version 0.9.0.
+
 ## Relationship with Komga
 
 | Item | Detail |
@@ -36,7 +45,7 @@ The name comes from *Lantai* (兰台), the imperial library and archive of Han-d
 | Forked on | 2026-10-30 |
 | Upstream sync | **Ended on 2026-10-31.** Package names, config prefixes, module layout and class names have all been renamed; upstream merges are no longer possible |
 | Inherited from Komga | Library / series / book model, file scanning and metadata parsing, page streaming and thumbnails, OPDS v1/v2, Kobo Sync, KOReader Sync, WebPub, permissions and multi-user |
-| Added or rewritten by Lantai | Web frontend (dependency-free), EPUB / TXT readers, upstream Komga server integration (no plugins or addresses bundled), Douban / AniList scraping, reading-time statistics, annotations and bookmarks, want-to-read marks, in-book full-text search, sentence-level TTS highlighting, 39 UI languages, instant-open loading model |
+| Added or rewritten by Lantai | Web frontend (dependency-free), EPUB / TXT readers, upstream Komga server integration (no plugins or addresses bundled), Douban / AniList scraping, appearance theme system (7 themes × light/dark), automatic organizing, reading statistics split by read / listen, incognito reading, annotations and bookmarks, want-to-read marks, in-book full-text search, sentence-level TTS highlighting, 39 UI languages, instant-open loading model |
 | Full diff against upstream | see `FORK_BASE.md` |
 
 ## Capabilities
@@ -49,10 +58,29 @@ The name comes from *Lantai* (兰台), the imperial library and archive of Han-d
 | Want to read | Books and series can be marked for later reading and shown as their own home section; independent of read status |
 | Online sources | An upstream Komga server connected as an online source; its library, series, chapters and page images are merged into this instance's library. **No third-party plugin or content is preset, provided or maintained** |
 | Metadata | Douban Books + AniList search and matching, field-by-field conflict review; the scrape list exports to JSON / CSV for external filling and re-import, or external programs can submit through a scrape token |
-| Statistics | Reading-time detail plus daily aggregation, fed by both web heartbeat and client reports |
+| Statistics | Reading time and pages split by read / listen mode, with range summaries (week / month / year / custom), hour-of-day breakdown and top-books lists; fed by both web heartbeat and client reports |
+| Organize | Move books into target libraries by metadata rules: hard-linking within a volume, copying across volumes, optional source removal; runs asynchronously in the task queue |
+| Appearance | 7 theme palettes (see [Appearance themes](#appearance-themes)); dark / light is an independent toggle; display time zone selectable |
+| Privacy | Incognito reading: books or series marked incognito stay off the home page and out of reading statistics |
 | Protocols | OPDS v1 / v2, Kobo Sync, KOReader Sync, WebPub |
 | Accounts | Multi-user, role permissions, sub-accounts, one-time password reset |
 | Interface | 39 languages, Simplified Chinese by default |
+
+## Appearance themes
+
+7 theme palettes, switched instantly under *Settings → Appearance*; dark / light is an independent toggle and does not occupy a theme slot.
+
+| Theme | Tint | Notes |
+|---|---|---|
+| Gilded | black & gold | Regular. Default |
+| Ink Mountain | blue-grey | Regular |
+| Bamboo Moon | green-grey | Regular |
+| Crimson Gauze | red-ochre | Regular |
+| New Spring | vermilion & gold | Festive (New Year). Lanterns, tassels and gold frames |
+| Moonlit | moon night | Festive (Mid-Autumn). Full moon and star field |
+| Clear Frost | frost & snow | Festive (winter solstice). Frosted branches and candlelight |
+
+The three festive themes also reshape cards, buttons, headings, sidebar, panels and progress bars as a set; the settings page presents them as 7 full-bleed illustrated cards.
 
 ## Languages
 
@@ -78,7 +106,7 @@ Simplified Chinese ships in the main bundle; the other 38 load on demand, fetche
 
 ### Localization coverage
 
-Measured against the complete set of 3807 English entries, as of 2026-11-15 all 39 languages (including English `en`, Simplified Chinese `zh-Hans` and Traditional Chinese `zh-Hant`) cover 3807/3807 entries, 100% with no gaps.
+Measured against the complete set of 3907 English entries, as of 2026-12-31 all 39 languages (including English `en`, Simplified Chinese `zh-Hans` and Traditional Chinese `zh-Hant`) cover 3907/3907 entries, 100% with no gaps.
 
 ## Tech stack
 
@@ -97,7 +125,7 @@ gradle/                  Gradle wrapper
 
 The frontend uses no framework and no npm packages; the build script is `lantai-webui-v2/build.js` inside the repo.
 
-The mobile clients (Android / HarmonyOS) are not in this repository; see [Clients](#clients).
+The mobile clients (Android / HarmonyOS / iOS) are not in this repository; see [Clients](#clients).
 
 ## Requirements
 
@@ -310,8 +338,13 @@ The mobile clients live in their own repositories and are not distributed with t
 |---|---|---|
 | Android | [punk64/LantaiReader-Android](https://github.com/punk64/LantaiReader-Android) | Kotlin · Jetpack Compose |
 | HarmonyOS | [punk64/LantaiReader-hmos](https://github.com/punk64/LantaiReader-hmos) | ArkTS · ArkUI |
+| iOS | [punk64/LantaiReader-iOS](https://github.com/punk64/LantaiReader-iOS) | Swift |
 
-Both talk to the server described here over `api/lantai/v1/**`.
+All of them talk to the server described here over `api/lantai/v1/**`.
+
+## Note on preview images
+
+The library data shown in the README and UI screenshots — titles, authors, covers, reading records — are procedurally generated sample data from a standalone demo instance. They do not represent any real media or copyrighted work; any coincidence of names is accidental.
 
 ## Not in this repository
 

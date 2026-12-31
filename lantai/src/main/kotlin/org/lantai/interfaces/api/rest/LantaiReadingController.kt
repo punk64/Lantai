@@ -11,6 +11,7 @@ import org.lantai.domain.service.ReadingStats
 import org.lantai.domain.service.ReadingStatsArchiver
 import org.lantai.domain.service.ReadingStatsRecorder
 import org.lantai.domain.service.ReadingSyncResult
+import org.lantai.infrastructure.read.IncognitoRequestGuard
 import org.lantai.infrastructure.security.LantaiPrincipal
 import org.springframework.format.annotation.DateTimeFormat
 import org.springframework.http.HttpStatus
@@ -36,6 +37,7 @@ class LantaiReadingController(
   private val readingStatsRecorder: ReadingStatsRecorder,
   private val readingStatsArchiver: ReadingStatsArchiver,
   private val bookRepository: BookRepository,
+  private val incognitoRequestGuard: IncognitoRequestGuard,
 ) {
   @PostMapping("heartbeat")
   @PreAuthorize("isAuthenticated()")
@@ -55,6 +57,8 @@ class LantaiReadingController(
       client = dto.client.orEmpty(),
       mode = dto.mode,
       elapsedMs = dto.elapsedMs,
+      startedAt = dto.startedAt?.withZoneSameInstant(ZoneId.systemDefault())?.toLocalDateTime(),
+      incognito = incognitoRequestGuard.isOn(),
     )
   }
 
@@ -71,6 +75,7 @@ class LantaiReadingController(
       bookId = dto.bookId,
       deviceId = dto.deviceId.orEmpty(),
       mode = dto.mode,
+      endedAt = dto.endedAt?.withZoneSameInstant(ZoneId.systemDefault())?.toLocalDateTime(),
     )
   }
 
@@ -173,12 +178,14 @@ data class ReadingHeartbeatDto(
   val client: String? = null,
   val mode: String? = null,
   val elapsedMs: Long = 0,
+  val startedAt: ZonedDateTime? = null,
 )
 
 data class ReadingStopDto(
   val bookId: String,
   val deviceId: String? = null,
   val mode: String? = null,
+  val endedAt: ZonedDateTime? = null,
 )
 
 data class ReadingSyncDto(
@@ -202,6 +209,7 @@ data class ReadingSyncSessionDto(
   val pagesRead: Int = 0,
   val client: String = "",
   val mode: String = "read",
+  val incognito: Boolean = false,
 ) {
   fun toInput(): OfflineSessionInput =
     OfflineSessionInput(
@@ -215,6 +223,7 @@ data class ReadingSyncSessionDto(
       pagesRead = pagesRead,
       client = client,
       mode = mode,
+      incognito = incognito,
     )
 }
 

@@ -44,7 +44,14 @@
     if (!v) return '';
     var d = new Date(v);
     if (isNaN(d.getTime())) return '';
-    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+    var tz = '';
+    try { tz = JSON.parse(localStorage.getItem('lantai-prefs') || '{}').tz || ''; } catch (e) { tz = ''; }
+    var f = null;
+    try { f = new Intl.DateTimeFormat('en-CA', { timeZone: tz || undefined, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }); } catch (e) { f = null; }
+    if (!f) return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+    var p = {}, parts = f.formatToParts(d);
+    for (var i = 0; i < parts.length; i++) p[parts[i].type] = parts[i].value;
+    return p.year + '-' + p.month + '-' + p.day + ' ' + pad(+p.hour % 24) + ':' + p.minute;
   }
   function extOf(name) {
     var m = /\.([a-z0-9]+)\s*$/i.exec(name || '');
@@ -428,6 +435,43 @@
     return step();
   }
 
+  function applyStats(stats) {
+    if (!stats || !Array.isArray(stats.days)) return;
+    if (typeof SESSIONS !== 'undefined') {
+      SESSIONS.length = 0;
+      stats.days.forEach(function (d) {
+        if (!d.durationMs && !d.pagesRead) return;
+        var day = new Date(d.date + 'T12:00:00');
+        SESSIONS.push({ start: day.getTime(), dur: d.durationMs || 0, readMs: d.readDurationMs || 0, listenMs: d.listenDurationMs || 0, pages: d.pagesRead || 0, n: d.sessionCount || 0, dev: 'server', devName: L.t('服务端汇总'), srv: true });
+      });
+      S.sessionExtra = 0;
+    }
+    runtime.statsSummary = {
+      from: stats.from, to: stats.to,
+      totalDurationMs: stats.totalDurationMs || 0,
+      totalReadDurationMs: stats.totalReadDurationMs || 0,
+      totalListenDurationMs: stats.totalListenDurationMs || 0,
+      totalPagesRead: stats.totalPagesRead || 0,
+      sessionCount: stats.sessionCount || 0,
+      readSessionCount: stats.readSessionCount || 0,
+      listenSessionCount: stats.listenSessionCount || 0,
+      bookCount: stats.bookCount || 0,
+      readBookCount: stats.readBookCount || 0,
+      listenBookCount: stats.listenBookCount || 0,
+      hours: Array.isArray(stats.hours) ? stats.hours : [],
+      books: Array.isArray(stats.books) ? stats.books : []
+    };
+    live.stats = true;
+  }
+
+  function loadStats(from, to) {
+    var q = (from && to) ? ('?from=' + encodeURIComponent(from) + '&to=' + encodeURIComponent(to)) : '';
+    return request('api/lantai/v1/reading/stats' + q).then(function (stats) {
+      applyStats(stats);
+      return stats;
+    });
+  }
+
   function hydrateShell() {
     return Promise.all([
       request('api/v1/libraries').catch(function () { return null; }),
@@ -466,23 +510,9 @@
         });
         live.users = true;
       }
-      if (stats && Array.isArray(stats.days)) {
-        SESSIONS.length = 0;
-        stats.days.forEach(function (d) {
-          if (!d.durationMs && !d.pagesRead) return;
-          var day = new Date(d.date + 'T12:00:00');
-          SESSIONS.push({ start: day.getTime(), dur: d.durationMs || 0, pages: d.pagesRead || 0, n: d.sessionCount || 0, dev: 'server', devName: L.t('服务端汇总'), srv: true });
-        });
-        S.sessionExtra = 0;
-        runtime.statsSummary = {
-          from: stats.from, to: stats.to,
-          totalDurationMs: stats.totalDurationMs || 0,
-          totalPagesRead: stats.totalPagesRead || 0,
-          sessionCount: stats.sessionCount || 0,
-          bookCount: stats.bookCount || 0,
-          books: Array.isArray(stats.books) ? stats.books : []
-        };
-        live.stats = true;
+      if (stats) {
+        applyStats(stats);
+        if (Array.isArray(stats.days)) runtime.homeDays = stats.days;
       }
       if (tasks && Array.isArray(tasks.tasks) && typeof TASKS !== 'undefined') {
         TASKS.length = 0;
@@ -986,6 +1016,7 @@
     remember: readRemember,
     hydrate: hydrate,
     hydrateShell: hydrateShell,
+    loadStats: loadStats,
     hydrateCatalog: hydrateCatalog,
     catalogReady: function () { return !!runtime.catalogLoaded; },
     catalogTotal: catalogTotal,

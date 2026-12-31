@@ -21,4 +21,5 @@ data class ReadingSession(
   val clientSessionId: String? = null,
   val syncedAt: LocalDateTime? = null,
   val mode: String = "read",
+  val incognito: Boolean = false,
 )

@@ -1668,7 +1668,7 @@
       if (typeof pushSession === 'function') pushSession(EB.session);
       req('api/lantai/v1/reading/heartbeat', {
         method: 'POST',
-        body: { bookId: EB.bookId, page: EB.ch, deviceId: 'webui', deviceName: '网页端', client: 'lantai-webui' }
+        body: { bookId: EB.bookId, page: EB.ch, deviceId: 'webui', deviceName: '网页端', client: 'lantai-webui', mode: 'read', elapsedMs: EB.session.dur, startedAt: new Date(EB.session.start).toISOString() }
       }).catch(function () { });
     }, 30000);
   }
@@ -3127,7 +3127,7 @@
         EB.session.end = Date.now();
         if (typeof pushSession === 'function') pushSession(EB.session);
         sendProgress();
-        req('api/lantai/v1/reading/stop', { method: 'POST', body: { bookId: id, deviceId: 'webui' } }).catch(function () { });
+        req('api/lantai/v1/reading/stop', { method: 'POST', body: { bookId: id, deviceId: 'webui', mode: 'read', endedAt: new Date(EB.session.end).toISOString() } }).catch(function () { });
         toast(L.t('已读 ') + dur(EB.session.dur) + L.t(' · 停在第 ') + EB.ch + L.t(' 章'));
       }
     }
